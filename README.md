@@ -28,3 +28,10 @@ On Render, add `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` under **Environment**. 
 
 ## Sound effects
 Place the ElevenLabs sound files in `public/sounds/` as `move.mp3` (piece placed) and `capture.mp3` (piece captured). The game plays a built-in click until those files exist. Players can turn sound on or off with the button under the board.
+
+## Accounts
+1. In Supabase, open **SQL Editor** and run `schema_accounts.sql` (after `schema.sql`).
+2. In Supabase, open **Authentication → Providers** and confirm **Email** is enabled. Under **Authentication → Sign In / Providers → Email**, choose whether new accounts must confirm their email.
+3. Copy the **publishable key** from **Project Settings → API Keys** and set it as `SUPABASE_PUBLISHABLE_KEY` (locally in `.env`, on Render under Environment). Redeploy.
+
+With accounts on, players sign in before creating or joining a game. **My games** lists every game on the account, and **Resume** reopens it. Without the publishable key, the game works without accounts.

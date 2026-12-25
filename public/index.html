@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.min.js"></script>
 <style>
   :root {
     --night: #120e0a;      /* page */
@@ -206,6 +207,34 @@
     .actions { flex-direction: row; flex-wrap: wrap; }
     .actions .btn { width: auto; flex: 1; }
   }
+  .account { border-top: 1px solid var(--line); padding-top: 18px; margin-bottom: 22px; }
+  .account-section { margin-bottom: 22px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+  .tab {
+    flex: 1; padding: 9px 10px; font: 600 14px/1 var(--ui);
+    background: transparent; color: var(--muted);
+    border: 1px solid var(--line); border-radius: 9px; cursor: pointer;
+  }
+  .tab.on { color: var(--ink); border-color: var(--brass); }
+  #email, #password {
+    width: 100%; padding: 11px 14px; margin-bottom: 10px;
+    font: 500 15px/1 var(--ui);
+    background: #140f0b; color: var(--ink);
+    border: 1px solid var(--line); border-radius: 9px;
+  }
+  #email:focus, #password:focus { outline: none; border-color: var(--brass); }
+  #authBtn { width: 100%; }
+  .signed { display: flex; flex-direction: column; gap: 10px; align-items: center; color: var(--muted); font-size: 14px; }
+  .signed strong { color: var(--ink); font-weight: 600; }
+  .signed .row { display: flex; gap: 10px; }
+  #mylist { text-align: left; }
+  #mylist h3 { font-family: var(--display); font-weight: 500; font-size: 18px; margin: 0 0 10px; }
+  .game-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px;
+  }
+  .game-row .meta { color: var(--muted); }
+  .game-row .meta strong { color: var(--ink); font-family: var(--display); font-weight: 500; font-size: 16px; letter-spacing: .12em; }
 </style>
 </head>
 <body>
@@ -215,6 +244,24 @@
 </header>
 
 <section id="lobby" class="card">
+  <div id="account" class="account" hidden>
+    <div class="tabs">
+      <button id="tab-in" class="tab on">Sign in</button>
+      <button id="tab-up" class="tab">Create account</button>
+    </div>
+    <input id="email" type="email" placeholder="Email" autocomplete="email">
+    <input id="password" type="password" placeholder="Password (6+ characters)" autocomplete="current-password">
+    <button id="authBtn" class="btn primary">Sign in</button>
+    <div id="authMsg" class="note"></div>
+  </div>
+  <div id="signedin" class="account signed" hidden>
+    <div>Signed in as <strong id="who"></strong></div>
+    <div class="row">
+      <button id="mygames" class="btn">My games</button>
+      <button id="signout" class="btn quiet">Sign out</button>
+    </div>
+  </div>
+  <div id="mylist" class="account-section" hidden></div>
   <h2>Start a match</h2>
   <p class="lede">Create a game and send the code to your opponent, or enter the code they sent you.</p>
   <button id="create" class="btn primary">Create game</button>
@@ -333,7 +380,7 @@ function restoreSession() {
   if (!saved || roomCode) return;
   try {
     const s = JSON.parse(saved);
-    ws.send(JSON.stringify({ type: 'rejoin', code: s.code, token: s.token }));
+    authedSend({ type: 'rejoin', code: s.code, token: s.token });
   } catch (e) { localStorage.removeItem('chess:session'); }
 }
 
@@ -369,6 +416,11 @@ function handle(msg) {
       render();
       break;
     }
+    case 'auth_ok':
+      break;
+    case 'my_games':
+      renderMyGames(msg.games);
+      break;
     case 'error':
       if (!roomCode) localStorage.removeItem('chess:session');
       setMsg(msg.message, 'bad');
@@ -515,11 +567,11 @@ function tryMove(fr, fc, tr, tc) {
 }
 
 // ---------- lobby buttons ----------
-$('create').onclick = () => send({ type: 'create' });
+$('create').onclick = () => authedSend({ type: 'create' });
 $('join').onclick = () => {
   const code = $('code').value.trim();
   if (!code) return setMsg('Type the game code first.', 'bad');
-  send({ type: 'join', code });
+  authedSend({ type: 'join', code });
 };
 $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('join').click(); });
 $('codeText').onclick = () => { if (navigator.clipboard && roomCode) navigator.clipboard.writeText(roomCode); };
@@ -533,7 +585,113 @@ updateSoundButton();
 $('resign').onclick = () => { if (confirm('Resign this game?')) send({ type: 'resign' }); };
 $('leave').onclick = () => { localStorage.removeItem('chess:session'); location.reload(); };
 
-connect().catch(() => setMsg('Cannot reach the server.', 'bad'));
+// ---------- accounts ----------
+let cfg = { authEnabled: false };
+let sb = null;
+let myUid = null;
+let authMode = 'in';
+
+// Sends a fresh sign-in token first (tokens expire), then the message. The server handles them in order.
+async function authedSend(obj) {
+  if (sb) {
+    const { data } = await sb.auth.getSession();
+    if (data.session) await send({ type: 'auth', token: data.session.access_token });
+  }
+  return send(obj);
+}
+
+function setAuthMsg(text, cls) {
+  $('authMsg').textContent = text;
+  $('authMsg').className = 'note ' + (cls || '');
+}
+
+function setMode(mode) {
+  authMode = mode;
+  $('tab-in').classList.toggle('on', mode === 'in');
+  $('tab-up').classList.toggle('on', mode === 'up');
+  $('authBtn').textContent = mode === 'in' ? 'Sign in' : 'Create account';
+  $('password').autocomplete = mode === 'in' ? 'current-password' : 'new-password';
+  setAuthMsg('', '');
+}
+
+function showAccount(session) {
+  const signedIn = !!session;
+  myUid = signedIn ? session.user.id : null;
+  $('account').hidden = signedIn;
+  $('signedin').hidden = !signedIn;
+  $('mylist').hidden = true;
+  if (signedIn) $('who').textContent = session.user.email;
+}
+
+async function submitAuth() {
+  const email = $('email').value.trim();
+  const password = $('password').value;
+  if (!email || password.length < 6) return setAuthMsg('Enter an email and a password of at least 6 characters.', 'bad');
+  setAuthMsg('Working...', 'hint');
+  if (authMode === 'in') {
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) setAuthMsg(error.message, 'bad');
+  } else {
+    const { data, error } = await sb.auth.signUp({ email, password });
+    if (error) return setAuthMsg(error.message, 'bad');
+    if (!data.session) setAuthMsg('Check your email to confirm your account, then sign in.', 'hint');
+  }
+}
+
+function renderMyGames(games) {
+  const list = $('mylist');
+  list.hidden = false;
+  list.innerHTML = '';
+  const title = document.createElement('h3');
+  title.textContent = 'My games';
+  list.appendChild(title);
+  if (!games || games.length === 0) {
+    const none = document.createElement('p');
+    none.className = 'lede';
+    none.textContent = 'No games yet. Create one to get started.';
+    list.appendChild(none);
+    return;
+  }
+  for (const g of games) {
+    const mySeat = g.white_user === myUid ? 'w' : 'b';
+    let status;
+    if (g.over) status = g.result;
+    else status = g.turn === mySeat ? 'Your move' : "Opponent's move";
+    const row = document.createElement('div');
+    row.className = 'game-row';
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.innerHTML = `<strong></strong><br>${status}`;
+    meta.querySelector('strong').textContent = g.code;
+    const btn = document.createElement('button');
+    btn.className = 'btn';
+    btn.textContent = g.over ? 'View' : 'Resume';
+    btn.onclick = () => authedSend({ type: 'resume', code: g.code });
+    row.append(meta, btn);
+    list.appendChild(row);
+  }
+}
+
+async function initAccounts() {
+  try { cfg = await (await fetch('/config.json')).json(); } catch (e) { cfg = { authEnabled: false }; }
+  if (!cfg.authEnabled) return;
+  sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
+  $('tab-in').onclick = () => setMode('in');
+  $('tab-up').onclick = () => setMode('up');
+  $('authBtn').onclick = submitAuth;
+  $('password').addEventListener('keydown', e => { if (e.key === 'Enter') submitAuth(); });
+  $('mygames').onclick = () => authedSend({ type: 'my_games' });
+  $('signout').onclick = async () => {
+    await sb.auth.signOut();
+    localStorage.removeItem('chess:session');
+    location.reload();
+  };
+  sb.auth.onAuthStateChange((_event, session) => showAccount(session));
+  const { data } = await sb.auth.getSession();
+  showAccount(data.session);
+}
+
+initAccounts().then(() => connect()).catch(() => setMsg('Cannot reach the server.', 'bad'));
 </script>
 </body>
 </html>

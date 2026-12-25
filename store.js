@@ -1,5 +1,5 @@
-// Saves games to Supabase. If SUPABASE_URL / SUPABASE_SERVICE_KEY are not set,
-// the game still works, but it is only kept in memory.
+// Saves games and checks sign-ins with Supabase. If SUPABASE_URL / SUPABASE_SERVICE_KEY are not set,
+// the game still works, but games are kept in memory only and accounts are turned off.
 let client = null;
 const url = process.env.SUPABASE_URL;
 const key = process.env.SUPABASE_SERVICE_KEY;
@@ -22,13 +22,35 @@ function toRow(room) {
     result: room.result,
     white_token: room.tokens.w,
     black_token: room.tokens.b,
+    white_user: room.users.w,
+    black_user: room.users.b,
     move_count: room.moveCount,
     updated_at: new Date().toISOString()
   };
 }
 
-// Saving failures are logged but do not stop the game.
 exports.enabled = !!client;
+
+// Returns the user id for a valid sign-in token, or null.
+exports.verifyToken = async token => {
+  if (!client || !token) return null;
+  const { data, error } = await client.auth.getUser(token);
+  if (error || !data || !data.user) return null;
+  return data.user.id;
+};
+
+// Games this user plays in, newest first.
+exports.listGames = async userId => {
+  if (!client || !userId) return [];
+  const { data, error } = await client
+    .from('games')
+    .select('code, turn, over, result, white_user, black_user, updated_at')
+    .or(`white_user.eq.${userId},black_user.eq.${userId}`)
+    .order('updated_at', { ascending: false })
+    .limit(30);
+  if (error) { console.error('Supabase list error:', error.message); return []; }
+  return data || [];
+};
 
 exports.exists = async code => {
   if (!client) return false;
@@ -37,6 +59,7 @@ exports.exists = async code => {
   return !!data;
 };
 
+// Saving failures are logged but do not stop the game.
 exports.save = async room => {
   if (!client) return;
   const { error } = await client.from('games').upsert(toRow(room), { onConflict: 'code' });
@@ -62,6 +85,7 @@ exports.load = async code => {
     code: data.code,
     players: { w: null, b: null },
     tokens: { w: data.white_token, b: data.black_token },
+    users: { w: data.white_user, b: data.black_user },
     board: data.board, turn: data.turn, ep: data.ep, last: data.last,
     over: data.over, result: data.result, moveCount: data.move_count
   };
