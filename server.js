@@ -53,7 +53,8 @@ function stateMsg(room) {
   return {
     type: 'state', board: room.board, turn: room.turn, ep: room.ep, last: room.last,
     inCheck: st.inCheck, over: room.over, result: room.result,
-    waiting: !(room.players.w && room.players.b)
+    waiting: !(room.players.w && room.players.b),
+    history: room.history || []
   };
 }
 
@@ -129,7 +130,7 @@ async function handle(ws, msg) {
       const token = randomUUID();
       const room = {
         code, players: { w: ws, b: null }, tokens: { w: token, b: null }, users: { w: ws.userId, b: null },
-        board: Rules.initialBoard(), turn: 'w', ep: null, over: false, result: null, last: null, moveCount: 0
+        board: Rules.initialBoard(), turn: 'w', ep: null, over: false, result: null, last: null, moveCount: 0, history: []
       };
       rooms.set(code, room);
       ws.room = code; ws.color = 'w';
@@ -213,6 +214,8 @@ async function handle(ws, msg) {
       room.last = { fr: m.fr, fc: m.fc, tr: m.tr, tc: m.tc, promo: m.promo || null };
       room.turn = room.turn === 'w' ? 'b' : 'w';
       room.moveCount += 1;
+      room.history = room.history || [];
+      room.history.push({ fr: m.fr, fc: m.fc, tr: m.tr, tc: m.tc, promo: m.promo || null });
       const st = Rules.status(room.board, room.turn, room.ep);
       if (st.mate) { room.over = true; room.result = `Checkmate! ${room.turn === 'w' ? 'Black' : 'White'} wins.`; }
       else if (st.stalemate) { room.over = true; room.result = 'Stalemate - draw.'; }

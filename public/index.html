@@ -130,95 +130,6 @@
   }
   .link-btn:hover { color: var(--brass); text-decoration-color: var(--brass); }
 
-  /* Game */
-  .game {
-    display: flex;
-    gap: 28px;
-    align-items: flex-start;
-    justify-content: center;
-    flex-wrap: wrap;
-  }
-  .board-wrap {
-    padding: 14px;
-    border-radius: 12px;
-    background: linear-gradient(145deg, #3a2716, var(--walnut-deep));
-    box-shadow: 0 30px 60px -20px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.06);
-  }
-  #board {
-    display: grid;
-    grid-template-columns: repeat(8, 1fr);
-    grid-template-rows: repeat(8, 1fr);
-    width: min(84vw, 540px);
-    aspect-ratio: 1 / 1;
-    border-radius: 4px;
-    overflow: hidden;
-    touch-action: none;
-  }
-  .sq {
-    position: relative;
-    display: flex; align-items: center; justify-content: center;
-    cursor: pointer;
-  }
-  .sq.light { background: var(--parchment); }
-  .sq.dark  { background: var(--walnut); }
-  .sq::after {
-    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
-  }
-  .sq.last::after  { background: rgba(201, 162, 74, .32); }
-  .sq.from::after  { background: rgba(201, 162, 74, .55); }
-  .sq.check::after { background: radial-gradient(circle, rgba(220, 70, 60, .9) 0%, rgba(220, 70, 60, .35) 55%, rgba(220, 70, 60, 0) 72%); }
-  .dot {
-    position: absolute; width: 26%; height: 26%; border-radius: 50%;
-    background: rgba(38, 24, 14, .38); pointer-events: none; z-index: 1;
-  }
-  .cap { box-shadow: inset 0 0 0 4px rgba(232, 137, 126, .85); }
-  .piece {
-    position: relative; z-index: 1;
-    width: 84%; height: 84%;
-    display: block;
-    pointer-events: none;
-    filter: drop-shadow(0 3px 2px rgba(0,0,0,.28));
-  }
-  .piece svg, .piece img { width: 100%; height: 100%; display: block; object-fit: contain; pointer-events: none; }
-  .coord {
-    position: absolute; z-index: 2; pointer-events: none;
-    font: 600 11px/1 var(--display);
-  }
-  .light .coord { color: var(--walnut); }
-  .dark .coord  { color: var(--parchment); }
-  .ghost {
-    position: fixed; pointer-events: none; z-index: 1000;
-    filter: drop-shadow(0 12px 12px rgba(0,0,0,.5));
-    transform: scale(1.06);
-  }
-
-  .panel {
-    width: 280px;
-    padding: 24px 22px;
-    display: flex; flex-direction: column; gap: 18px;
-  }
-  .seat { color: var(--muted); font-size: 15px; }
-  .seat strong { color: var(--ink); font-family: var(--display); font-weight: 500; font-size: 20px; margin-left: 4px; }
-  #status { font-size: 17px; line-height: 1.4; min-height: 48px; }
-  .code-row { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 14px; }
-  #codeText {
-    font: 600 16px/1 var(--ui);
-    letter-spacing: .2em;
-    color: var(--ink);
-    background: #140f0b;
-    border: 1px solid var(--line);
-    border-radius: 8px;
-    padding: 8px 10px;
-    cursor: pointer;
-  }
-  #codeText:hover { border-color: var(--brass); }
-  .actions { display: flex; flex-direction: column; gap: 8px; }
-  .actions .btn { width: 100%; }
-
-  .good { color: var(--sage); }
-  .bad  { color: var(--ember); }
-  .hint { color: #e7c56b; }
-
   /* Tutorial */
   .learn { max-width: 1040px; margin: 56px auto 0; }
   .learn h2 { font-family: var(--display); font-size: 28px; font-weight: 500; margin: 0 0 6px; text-align: center; }
@@ -231,12 +142,6 @@
     background: var(--night);
   }
 
-  @media (max-width: 900px) {
-    .game { flex-direction: column; align-items: center; }
-    .panel { width: min(84vw, 540px); }
-    .actions { flex-direction: row; flex-wrap: wrap; }
-    .actions .btn { width: auto; flex: 1; }
-  }
   .account {
     max-width: 440px; margin: 0 auto 18px;
     padding: 26px 28px;
@@ -278,10 +183,97 @@
     .lobby-grid { grid-template-columns: 1fr; }
     .session { flex-direction: column; align-items: flex-start; gap: 6px; }
   }
+  /* Game screen (chess.com-style layout) */
+  body.in-game { padding: 18px 16px 28px; background: radial-gradient(ellipse 90% 70% at 30% 0%, #3b2716 0%, #1d130b 75%); }
+  .game { display: flex; gap: 18px; justify-content: center; align-items: stretch; }
+  .stage { --bw: min(calc(100vh - 150px), 74vw, 820px); width: var(--bw); display: flex; flex-direction: column; gap: 8px; }
+  .player-bar {
+    display: flex; align-items: center; gap: 12px; height: 54px; padding: 0 12px;
+    border-radius: 6px; background: rgba(18, 11, 6, .55); color: #d8cbb2;
+    transition: background-color .2s ease;
+  }
+  .player-bar.active { background: #3a2a1b; box-shadow: inset 3px 0 0 var(--brass); }
+  .avatar {
+    width: 38px; height: 38px; border-radius: 5px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(145deg, #f3eee2, #bdb3a0); color: #2a1d12;
+    font: 700 16px/1 var(--display);
+  }
+  .avatar.dark { background: linear-gradient(145deg, #4a4540, #1e1a17); color: #efe5cf; }
+  .pname { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+  .pname span { font: 600 15px/1.2 var(--ui); color: var(--ink); }
+  .pname small { font: 500 12px/1.2 var(--ui); color: #9d8b70; }
+  .board-wrap { width: 100%; }
+  #board {
+    width: 100%; aspect-ratio: 1 / 1;
+    display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+    border-radius: 3px; overflow: hidden;
+    box-shadow: 0 24px 50px -12px rgba(0, 0, 0, .6);
+    touch-action: none;
+  }
+  .sq { position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .sq.light {
+    background-color: #e9d2a8;
+    background-image: repeating-linear-gradient(90deg, rgba(150, 100, 50, .08) 0 1px, transparent 1px 11px),
+                      repeating-linear-gradient(0deg, rgba(255, 255, 255, .06) 0 1px, transparent 1px 17px);
+  }
+  .sq.dark {
+    background-color: #b07d4c;
+    background-image: repeating-linear-gradient(90deg, rgba(60, 32, 12, .12) 0 1px, transparent 1px 9px),
+                      repeating-linear-gradient(0deg, rgba(255, 220, 170, .07) 0 1px, transparent 1px 15px);
+  }
+  .sq::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+  .sq.last::after  { background: rgba(230, 200, 80, .36); }
+  .sq.from::after  { background: rgba(230, 200, 80, .6); }
+  .sq.check::after { background: radial-gradient(circle, rgba(220, 60, 50, .92) 0%, rgba(220, 60, 50, .35) 55%, rgba(220, 60, 50, 0) 72%); }
+  .dot { position: absolute; width: 24%; height: 24%; border-radius: 50%; background: rgba(40, 24, 10, .35); pointer-events: none; z-index: 1; }
+  .cap { box-shadow: inset 0 0 0 5px rgba(220, 70, 60, .8); }
+  .piece { position: relative; z-index: 1; width: 84%; height: 84%; display: block; pointer-events: none; filter: drop-shadow(0 3px 2px rgba(0, 0, 0, .3)); }
+  .piece svg, .piece img { width: 100%; height: 100%; display: block; object-fit: contain; pointer-events: none; }
+  .coord { position: absolute; z-index: 2; pointer-events: none; font: 700 12px/1 var(--ui); }
+  .light .coord { color: #9a6b3a; }
+  .dark .coord  { color: #f3e2c3; }
+  .ghost { position: fixed; pointer-events: none; z-index: 1000; filter: drop-shadow(0 12px 12px rgba(0, 0, 0, .5)); transform: scale(1.06); }
+
+  .side {
+    width: 330px; display: flex; flex-direction: column;
+    background: #1a110a; border-radius: 6px; border: 1px solid #2e2117; overflow: hidden;
+  }
+  .side-tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid #2e2117; }
+  .stab {
+    padding: 15px 10px; background: none; border: 0; cursor: pointer;
+    font: 600 15px/1 var(--ui); color: #8e7c63;
+    box-shadow: inset 0 -2px 0 transparent;
+  }
+  .stab.on { color: #f3eadb; box-shadow: inset 0 -2px 0 var(--brass); }
+  .side-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px; }
+  .moves { display: grid; grid-template-columns: 38px 1fr 1fr; gap: 2px 0; font: 500 15px/1 var(--ui); }
+  .moves .no { color: #7d6b52; padding: 8px 0; }
+  .moves .mv { padding: 8px 10px; border-radius: 4px; color: #f3eadb; }
+  .moves .mv.cur { background: #3a2a1b; }
+  .moves .empty { grid-column: 1 / -1; color: #8e7c63; font-size: 14px; padding: 6px 0; }
+  .info-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid #2e2117; font-size: 15px; color: #a6957c; }
+  .info-row strong { color: var(--ink); font: 500 20px/1 var(--display); }
+  .code-chip { font: 700 15px/1 var(--ui); letter-spacing: .18em; color: var(--ink); background: #140e08; border: 1px solid #3a2d20; border-radius: 7px; padding: 8px 10px; cursor: pointer; }
+  .code-chip:hover { border-color: var(--brass); }
+  .side-foot { border-top: 1px solid #2e2117; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+  #status { font-size: 15px; line-height: 1.4; min-height: 22px; }
+  .side-actions { display: flex; gap: 8px; }
+  .side-actions .btn { flex: 1; }
+  .good { color: var(--sage); }
+  .bad  { color: var(--ember); }
+  .hint { color: #e7c56b; }
+
+  @media (max-width: 900px) {
+    .game { flex-direction: column; align-items: center; }
+    .stage { --bw: min(92vw, 640px); }
+    .side { width: var(--bw); max-width: 92vw; }
+    .side-body { max-height: 220px; }
+  }
 </style>
 </head>
 <body>
-<header class="masthead">
+<header id="masthead" class="masthead">
   <h1>Custom Chess</h1>
   <div class="rule"></div>
 </header>
@@ -330,20 +322,37 @@
 </section>
 
 <div id="game" class="game" hidden>
-  <div class="board-wrap">
-    <div id="board"></div>
-  </div>
-  <aside class="panel card">
-    <div class="seat">You play <strong id="youAre"></strong></div>
-    <div id="status"></div>
-    <div class="code-row">
-      <span>Game code</span>
-      <button id="codeText" title="Copy code"></button>
+  <div class="stage">
+    <div id="barTop" class="player-bar">
+      <div class="avatar" id="topAvatar">?</div>
+      <div class="pname"><span id="topName">Opponent</span><small id="topSub"></small></div>
     </div>
-    <div class="actions">
-      <button id="sound" class="btn quiet">Sound: on</button>
-      <button id="resign" class="btn quiet danger">Resign</button>
-      <button id="leave" class="btn quiet">Leave game</button>
+    <div class="board-wrap"><div id="board"></div></div>
+    <div id="barBottom" class="player-bar active">
+      <div class="avatar" id="botAvatar">Y</div>
+      <div class="pname"><span id="botName">You</span><small id="botSub"></small></div>
+    </div>
+  </div>
+
+  <aside class="side">
+    <nav class="side-tabs" role="tablist">
+      <button class="stab on" data-tab="moves">Moves</button>
+      <button class="stab" data-tab="info">Info</button>
+    </nav>
+    <div class="side-body">
+      <div id="tab-moves" class="pane"><div id="moveList" class="moves"></div></div>
+      <div id="tab-info" class="pane" hidden>
+        <div class="info-row"><span>You play</span><strong id="youAre"></strong></div>
+        <div class="info-row"><span>Game code</span><button id="codeText" class="code-chip" title="Copy code"></button></div>
+        <div class="info-row"><span>Sound</span><button id="sound" class="btn quiet">Sound: on</button></div>
+      </div>
+    </div>
+    <div class="side-foot">
+      <div id="status"></div>
+      <div class="side-actions">
+        <button id="resign" class="btn quiet danger">Resign</button>
+        <button id="leave" class="btn quiet">Leave game</button>
+      </div>
     </div>
   </aside>
 </div>
@@ -462,6 +471,7 @@ function handle(msg) {
       myColor = msg.color; roomCode = msg.code;
       localStorage.setItem('chess:session', JSON.stringify({ code: msg.code, color: msg.color, token: msg.token }));
       $('lobby').hidden = true; $('learn').hidden = true; $('game').hidden = false;
+      $('masthead').hidden = true; document.body.classList.add('in-game');
       $('codeText').textContent = roomCode;
       $('youAre').textContent = myColor === 'w' ? 'White' : 'Black';
       break;
@@ -555,6 +565,75 @@ function render() {
     }
   }
   updateStatus();
+  updateBars();
+  renderMoves();
+}
+
+// Player bars: your bar is at the bottom, the opponent's at the top.
+function updateBars() {
+  if (!S) return;
+  const myName = myColor === 'w' ? 'White' : 'Black';
+  const oppName = myColor === 'w' ? 'Black' : 'White';
+  $('botName').textContent = 'You';
+  $('botSub').textContent = myName;
+  $('botAvatar').textContent = myColor === 'w' ? 'W' : 'B';
+  $('botAvatar').classList.toggle('dark', myColor === 'b');
+  $('topName').textContent = S.waiting ? 'Waiting for opponent' : 'Opponent';
+  $('topSub').textContent = oppName;
+  $('topAvatar').textContent = oppName[0];
+  $('topAvatar').classList.toggle('dark', myColor === 'w');
+  const live = !S.waiting && !S.over;
+  $('barBottom').classList.toggle('active', live && S.turn === myColor);
+  $('barTop').classList.toggle('active', live && S.turn !== myColor);
+}
+
+// Shorthand notation for each move, replayed from the start so captures and promotions are known.
+const PIECE_LETTER = { K: 'K', C: 'C', P: 'P', G: 'G', Z: 'Z', p: '' };
+const sqName = (r, c) => 'abcdefgh'[c] + (8 - r);
+function buildMoveNotes(history) {
+  let b = Rules.initialBoard();
+  const notes = [];
+  for (const h of history || []) {
+    const piece = b[h.fr][h.fc];
+    if (!piece) break;
+    const enPassant = piece.t === 'p' && h.fc !== h.tc && !b[h.tr][h.tc];
+    const capture = !!b[h.tr][h.tc] || enPassant;
+    let note = PIECE_LETTER[piece.t];
+    if (piece.t === 'p' && capture) note += 'abcdefgh'[h.fc];
+    if (capture) note += 'x';
+    note += sqName(h.tr, h.tc);
+    if (h.promo) note += '=' + h.promo;
+    notes.push(note);
+    b = Rules.applyMove(b, { fr: h.fr, fc: h.fc, tr: h.tr, tc: h.tc, promo: h.promo || null, ep: enPassant });
+  }
+  return notes;
+}
+
+function renderMoves() {
+  const list = $('moveList');
+  list.innerHTML = '';
+  const notes = buildMoveNotes(S ? S.history : []);
+  if (notes.length === 0) {
+    const e = document.createElement('div');
+    e.className = 'empty';
+    e.textContent = 'No moves yet. White starts.';
+    list.appendChild(e);
+    return;
+  }
+  const lastIndex = notes.length - 1;
+  for (let i = 0; i < notes.length; i += 2) {
+    const no = document.createElement('div');
+    no.className = 'no';
+    no.textContent = (i / 2 + 1) + '.';
+    list.appendChild(no);
+    for (let k = i; k < i + 2; k++) {
+      const cell = document.createElement('div');
+      cell.className = 'mv' + (k === lastIndex ? ' cur' : '');
+      cell.textContent = notes[k] || '';
+      list.appendChild(cell);
+    }
+  }
+  list.scrollTop = list.scrollHeight;
 }
 
 function onDown(e, r, c) {
@@ -748,6 +827,14 @@ async function initAccounts() {
   const { data } = await sb.auth.getSession();
   showAccount(data.session);
 }
+
+document.querySelectorAll('.stab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.stab').forEach(x => x.classList.toggle('on', x === btn));
+    $('tab-moves').hidden = btn.dataset.tab !== 'moves';
+    $('tab-info').hidden = btn.dataset.tab !== 'info';
+  });
+});
 
 initAccounts().then(() => connect()).catch(() => setMsg('Cannot reach the server.', 'bad'));
 </script>

@@ -81,7 +81,11 @@ exports.load = async code => {
   const { data, error } = await client.from('games').select('*').eq('code', code).maybeSingle();
   if (error) throw error;
   if (!data) return null;
+  const { data: moves, error: moveErr } = await client
+    .from('game_moves').select('fr, fc, tr, tc, promo').eq('game_code', code).order('move_no', { ascending: true });
+  if (moveErr) throw moveErr;
   return {
+    history: (moves || []).map(x => ({ fr: x.fr, fc: x.fc, tr: x.tr, tc: x.tc, promo: x.promo || null })),
     code: data.code,
     players: { w: null, b: null },
     tokens: { w: data.white_token, b: data.black_token },
