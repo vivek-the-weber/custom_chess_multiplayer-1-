@@ -41,6 +41,14 @@
   <div id="lobbyMsg" class="hint" style="margin-top:14px;font-size:14px;"></div>
 </div>
 
+
+<section id="learn" style="width:100%;max-width:1040px;margin-top:28px;">
+  <h2 style="text-align:center;margin-bottom:4px;">Learn the pieces</h2>
+  <p style="text-align:center;color:#bbb;margin-top:0;">Practise every piece before you play. Drag or click to try each exercise.</p>
+  <iframe src="tutorial.html" title="Piece tutorial"
+          style="width:100%;height:85vh;min-height:600px;border:1px solid #333;border-radius:10px;background:#1d1d1f;"></iframe>
+</section>
+
 <div id="game" hidden>
   <div>You are: <b id="youAre"></b> &nbsp; Game code: <span id="codeText" title="Click to copy"></span></div>
   <div id="status"></div>
@@ -105,7 +113,7 @@ function handle(msg) {
   switch (msg.type) {
     case 'joined':
       myColor = msg.color; roomCode = msg.code;
-      $('lobby').hidden = true; $('game').hidden = false;
+      $('lobby').hidden = true; $('learn').hidden = true; $('game').hidden = false;
       $('codeText').textContent = roomCode;
       $('youAre').textContent = myColor === 'w' ? 'White' : 'Black';
       break;

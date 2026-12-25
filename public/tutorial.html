@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Custom Chess - Hands-On Tutorial</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #1d1d1f; color: #eee; margin: 0; padding: 24px; line-height: 1.6;
+         user-select: none; -webkit-user-select: none; }
+  main { max-width: 1000px; margin: 0 auto; }
+  h1 { margin-bottom: 4px; }
+  h2 { border-bottom: 1px solid #333; padding-bottom: 6px; margin-top: 40px; }
+  .intro { color: #bbb; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 20px; margin-top: 16px; }
+  .card { background: #26262a; border-radius: 10px; padding: 16px; display: flex; gap: 16px; flex-wrap: wrap; }
+  .card .info { flex: 1; min-width: 220px; }
+  .card h3 { margin: 0 0 4px; }
+  .tag { display: inline-block; background: #3a3a40; border-radius: 12px; padding: 2px 10px; font-size: 12px; color: #ccc; margin-bottom: 8px; }
+  ul { padding-left: 18px; margin: 6px 0; }
+  li { margin-bottom: 4px; }
+  .box { background: #26262a; border-radius: 10px; padding: 16px 20px; margin-top: 12px; }
+  .demo-row { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; }
+  .demo-row > div { flex: 1; min-width: 300px; }
+  .practice { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .practice .label { font-size: 13px; color: #bbb; text-align: center; }
+  .board { display: grid; grid-template-columns: repeat(8, 44px); grid-template-rows: repeat(8, 44px); border: 2px solid #333; touch-action: none; }
+  .sq { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; position: relative; box-sizing: border-box; cursor: pointer; }
+  .light { background: #ebecd0; } .dark { background: #739552; }
+  .sq.from { background: #f6f669 !important; }
+  .sq.danger { background: #e05a5a !important; }
+  .sq.goal { outline: 3px dashed #fff; outline-offset: -4px; }
+  .dot { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: rgba(0,0,0,.3); pointer-events: none; }
+  .cap { outline: 3px solid rgba(220, 0, 0, .85); outline-offset: -3px; }
+  .piece { width: 38px; height: 38px; pointer-events: none; display: block; }
+  .piece svg, .piece img { width: 100%; height: 100%; display: block; object-fit: contain; pointer-events: none; }
+  .ghost { position: fixed; width: 38px; height: 38px; pointer-events: none; z-index: 1000; }
+  .coord { position: absolute; font-size: 9px; color: #333; pointer-events: none; }
+  .msg { min-height: 40px; font-size: 14px; text-align: center; max-width: 380px; }
+  .good { color: #9be39b; } .bad { color: #f29a9a; } .hint { color: #f6e27a; }
+  button { padding: 6px 14px; font-size: 13px; cursor: pointer; }
+  code { background: #333; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Custom Chess - Hands-On Tutorial</h1>
+  <p class="intro">
+    Move the pieces yourself. Drag a piece to a square, or click it and then click a destination.
+    Dots show squares the piece can reach, and red outlines show enemy pieces it can capture.
+    Each board has a goal above the board; reach it to finish the exercise.
+    The white side plays here, and the enemy pieces stay still so you can practise.
+  </p>
+
+  <h2>1. Learn Each Piece</h2>
+  <div class="grid" id="pieces"></div>
+
+  <h2>2. Capturing</h2>
+  <div class="box">
+    <ul>
+      <li>To capture, a piece moves onto a square occupied by an enemy piece. That enemy is removed from the board.</li>
+      <li>A piece can never move onto a square occupied by its own colour.</li>
+      <li>Pawns move straight forward but capture diagonally forward.</li>
+      <li>The Grasshopper captures by landing on an enemy piece that sits just past its hurdle.</li>
+    </ul>
+    <div class="demo-row" id="capture-demo"></div>
+  </div>
+
+  <h2>3. Check</h2>
+  <div class="box">
+    <ul>
+      <li>Your king is in <strong>check</strong> when an enemy piece can capture it on the next move. The king is shown in red.</li>
+      <li>You must get out of check on your move: move the king to a safe square, capture the checking piece, or block a sliding attacker's line.</li>
+      <li>A Zebra check cannot be blocked, because there is no line to block. Capture the attacker or move the king.</li>
+      <li>The king can never move onto a square an enemy piece attacks.</li>
+    </ul>
+    <div class="demo-row" id="check-demo"></div>
+  </div>
+
+  <h2>4. Checkmate, Stalemate and Draws</h2>
+  <div class="box">
+    <ul>
+      <li><strong>Checkmate:</strong> your king is in check and no legal move gets it out. You lose.</li>
+      <li><strong>Stalemate:</strong> it is your turn, your king is not in check, but you have no legal move at all. The game is a draw.</li>
+    </ul>
+  </div>
+
+  <h2>5. Special Rules</h2>
+  <div class="box">
+    <ul>
+      <li><strong>Castling is not used</strong> in this set, because there are no rooks.</li>
+      <li><strong>En passant:</strong> if an enemy pawn moves two squares and lands beside your pawn, your pawn may capture it as if it had moved one square, on your very next turn only.</li>
+      <li><strong>Promotion:</strong> when a pawn reaches the far side, it becomes a Chancellor, Princess, Grasshopper or Zebra of your choice.</li>
+    </ul>
+  </div>
+</main>
+
+<script>
+const ORTHO  = [[1,0],[-1,0],[0,1],[0,-1]];
+const DIAG   = [[1,1],[1,-1],[-1,1],[-1,-1]];
+const ALL    = [...ORTHO, ...DIAG];
+const KNIGHT = [[2,1],[2,-1],[-2,1],[-2,-1],[1,2],[1,-2],[-1,2],[-1,-2]];
+const ZEBRA  = [[3,2],[3,-2],[-3,2],[-3,-2],[2,3],[2,-3],[-2,3],[-2,-3]];
+const SLIDE = { C: ORTHO, P: DIAG };
+const LEAP  = { K: ALL, C: KNIGHT, P: KNIGHT, Z: ZEBRA };
+const NAMES = { K: 'King', C: 'Chancellor', P: 'Princess', G: 'Grasshopper', Z: 'Zebra', p: 'Pawn' };
+const inB = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+const other = s => s === 'w' ? 'b' : 'w';
+const copyB = b => b.map(row => row.slice());
+
+// Pseudo-legal moves for the piece at (r,c) on board b (same rules as the game).
+function moves(b, r, c) {
+  const p = b[r][c], out = [];
+  if (!p) return out;
+  const isEnemy = q => q && q.s !== p.s;
+  if (p.t === 'p') {
+    const d = p.s === 'w' ? -1 : 1, start = p.s === 'w' ? 6 : 1;
+    if (inB(r + d, c) && !b[r + d][c]) {
+      out.push({ tr: r + d, tc: c });
+      if (r === start && !b[r + 2 * d][c]) out.push({ tr: r + 2 * d, tc: c });
+    }
+    for (const dc of [-1, 1]) {
+      const tr = r + d, tc = c + dc;
+      if (inB(tr, tc) && isEnemy(b[tr][tc])) out.push({ tr, tc });
+    }
+    return out;
+  }
+  if (p.t === 'G') {
+    for (const [dr, dc] of ALL) {
+      let rr = r + dr, cc = c + dc;
+      while (inB(rr, cc) && !b[rr][cc]) { rr += dr; cc += dc; }
+      if (!inB(rr, cc)) continue;
+      const lr = rr + dr, lc = cc + dc;
+      if (inB(lr, lc) && (!b[lr][lc] || isEnemy(b[lr][lc]))) out.push({ tr: lr, tc: lc });
+    }
+    return out;
+  }
+  for (const [dr, dc] of (SLIDE[p.t] || [])) {
+    let rr = r + dr, cc = c + dc;
+    while (inB(rr, cc)) {
+      if (!b[rr][cc]) out.push({ tr: rr, tc: cc });
+      else { if (isEnemy(b[rr][cc])) out.push({ tr: rr, tc: cc }); break; }
+      rr += dr; cc += dc;
+    }
+  }
+  for (const [dr, dc] of (LEAP[p.t] || [])) {
+    const tr = r + dr, tc = c + dc;
+    if (inB(tr, tc) && (!b[tr][tc] || isEnemy(b[tr][tc]))) out.push({ tr, tc });
+  }
+  return out;
+}
+
+// Is square (r,c) attacked by any piece of side `by`?
+function isAttacked(b, r, c, by) {
+  for (let er = 0; er < 8; er++) for (let ec = 0; ec < 8; ec++) {
+    const q = b[er][ec];
+    if (!q || q.s !== by) continue;
+    if (q.t === 'p') {
+      const d = q.s === 'w' ? -1 : 1;
+      if (r === er + d && Math.abs(c - ec) === 1) return true;
+    } else if (moves(b, er, ec).some(m => m.tr === r && m.tc === c)) return true;
+  }
+  return false;
+}
+
+// ---- artwork (same as the game) ----
+const SHAPES = {
+  K: (F, S) => `<rect x="46" y="6" width="8" height="18" fill="${S}" stroke="none"/><rect x="40" y="12" width="20" height="6" fill="${S}" stroke="none"/><path d="M34 36 Q50 30 66 36 L72 84 H28 Z"/><rect x="30" y="42" width="40" height="7"/>`,
+  C: (F, S) => `<rect x="22" y="10" width="9" height="14"/><rect x="45" y="10" width="10" height="14"/><rect x="69" y="10" width="9" height="14"/><rect x="22" y="22" width="56" height="10"/><path d="M30 34 C32 52 44 50 52 42 L68 52 L72 84 H28 Z"/><circle cx="44" cy="50" r="2.5" fill="${S}" stroke="none"/>`,
+  P: (F, S) => `<path d="M50 10 C36 24 34 40 36 56 L30 84 H70 L64 56 C66 40 64 24 50 10 Z"/><path d="M50 28 L57 42 L50 56 L43 42 Z" fill="${S}"/><path d="M40 60 Q50 54 60 60 L62 66 Q50 60 38 66 Z" fill="${S}" stroke="none"/>`,
+  G: (F, S) => `<path d="M46 30 L30 8" fill="none" stroke="${S}" stroke-width="2.5"/><path d="M54 30 L70 8" fill="none" stroke="${S}" stroke-width="2.5"/><circle cx="50" cy="34" r="8"/><ellipse cx="50" cy="54" rx="11" ry="10"/><ellipse cx="50" cy="74" rx="7" ry="13"/><path d="M40 48 L24 56 M60 48 L76 56 M42 60 L26 74 M58 60 L74 74" fill="none" stroke="${S}" stroke-width="2.5"/>`,
+  Z: (F, S) => `<path d="M38 86 L40 60 Q30 46 38 26 Q42 14 56 12 L72 20 L66 30 Q62 42 66 54 L70 86 Z"/><path d="M30 66 H46 M30 76 H48 M34 56 H46" fill="none" stroke="${S}" stroke-width="2.5"/><circle cx="58" cy="24" r="2.5" fill="${S}" stroke="none"/>`,
+  p: (F, S) => `<circle cx="50" cy="28" r="12"/><path d="M38 46 Q50 40 62 46 L68 84 H32 Z"/>`
+};
+function svgMarkup(q) {
+  const F = q.s === 'w' ? '#fafaf5' : '#262626', S = q.s === 'w' ? '#151515' : '#f2f2f2';
+  const base = `<rect x="24" y="86" width="52" height="8" rx="2"/>`;
+  return `<svg viewBox="0 0 100 100" stroke-width="3" stroke-linejoin="round"><g fill="${F}" stroke="${S}">${SHAPES[q.t](F, S)}${q.t === 'p' ? '' : base}</g></svg>`;
+}
+function pieceEl(q) {
+  const wrap = document.createElement('span');
+  wrap.className = 'piece';
+  const img = document.createElement('img');
+  img.src = `pieces/${q.s}-${NAMES[q.t].toLowerCase()}.png`;
+  img.alt = ''; img.draggable = false;
+  img.onerror = () => { wrap.innerHTML = svgMarkup(q); };
+  wrap.appendChild(img);
+  return wrap;
+}
+
+// ---- hands-on practice board ----
+// cfg: { setup:[{t,s,r,c}], side:'w'|'b', goal, target:{r,c}?, escape:bool?, kingSafe:bool?, hint, success }
+class Practice {
+  constructor(host, cfg) {
+    this.cfg = cfg;
+    this.el = document.createElement('div');
+    this.el.className = 'practice';
+    this.grid = document.createElement('div');
+    this.grid.className = 'board';
+    this.msg = document.createElement('div');
+    this.msg.className = 'msg';
+    const btn = document.createElement('button');
+    btn.textContent = 'Reset exercise';
+    btn.onclick = () => this.reset();
+    this.el.append(this.grid, this.msg, btn);
+    host.appendChild(this.el);
+    this.reset();
+  }
+
+  reset() {
+    this.b = Array.from({ length: 8 }, () => Array(8).fill(null));
+    this.cfg.setup.forEach(p => this.b[p.r][p.c] = { t: p.t, s: p.s });
+    this.sel = null; this.done = false; this.drag = null;
+    this.say(this.cfg.goal, '');
+    this.render();
+  }
+
+  say(text, cls) { this.msg.textContent = text; this.msg.className = 'msg ' + (cls || ''); }
+
+  // Legal destinations for the piece at (r,c) for this exercise.
+  legal(r, c) {
+    const p = this.b[r][c];
+    if (!p || p.s !== this.cfg.side) return [];
+    let mv = moves(this.b, r, c);
+    if (p.t === 'K' && this.cfg.kingSafe) {
+      mv = mv.filter(m => {
+        const nb = copyB(this.b);
+        nb[r][c] = null;
+        nb[m.tr][m.tc] = { t: 'K', s: p.s };
+        return !isAttacked(nb, m.tr, m.tc, other(p.s));
+      });
+    }
+    return mv;
+  }
+
+  tryMove(fr, fc, tr, tc) {
+    const ok = this.legal(fr, fc).some(m => m.tr === tr && m.tc === tc);
+    if (!ok) {
+      if (this.b[fr][fc] && this.b[fr][fc].t === 'K' && moves(this.b, fr, fc).some(m => m.tr === tr && m.tc === tc))
+        this.say('That square is attacked by an enemy piece.', 'bad');
+      else this.say("That piece can't reach that square. Try again.", 'bad');
+      this.sel = null; this.render();
+      return;
+    }
+    const p = this.b[fr][fc];
+    this.b[tr][tc] = p;
+    this.b[fr][fc] = null;
+    if (p.t === 'p' && (tr === 0 || tr === 7)) this.b[tr][tc] = { t: 'C', s: p.s };   // promotion (auto: Chancellor)
+    this.sel = null;
+
+    const cfg = this.cfg;
+    const reachedGoal = cfg.target && cfg.target.r === tr && cfg.target.c === tc;
+    const escaped = cfg.escape && cfg.kingSafe !== undefined;
+    if (reachedGoal || escaped) {
+      this.done = true;
+      this.say(cfg.success || 'Well done!', 'good');
+    } else {
+      this.say(cfg.hint || 'Good move. Keep going.', 'hint');
+    }
+    this.render();
+  }
+
+  // Click-or-drag handling for the board.
+  onDown(e, r, c) {
+    if (this.done || e.button !== 0) return;
+    this.drag = { fr: r, fc: c, sx: e.clientX, sy: e.clientY, ghost: null };
+    this._move = ev => this.onMove(ev);
+    this._up = ev => this.onUp(ev);
+    window.addEventListener('pointermove', this._move);
+    window.addEventListener('pointerup', this._up);
+  }
+
+  onMove(e) {
+    const d = this.drag;
+    if (!d) return;
+    if (!d.ghost) {
+      if (!this.b[d.fr][d.fc] || this.b[d.fr][d.fc].s !== this.cfg.side) return;
+      if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 6) return;
+      this.sel = { r: d.fr, c: d.fc };
+      const g = document.createElement('div');
+      g.className = 'ghost';
+      g.appendChild(pieceEl(this.b[d.fr][d.fc]));
+      document.body.appendChild(g);
+      d.ghost = g;
+      this.render();
+    }
+    d.ghost.style.left = (e.clientX - 19) + 'px';
+    d.ghost.style.top = (e.clientY - 19) + 'px';
+  }
+
+  onUp(e) {
+    window.removeEventListener('pointermove', this._move);
+    window.removeEventListener('pointerup', this._up);
+    const d = this.drag;
+    this.drag = null;
+    if (!d) return;
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const sq = under && under.closest('.sq');
+    if (d.ghost) {
+      d.ghost.remove();
+      if (sq) this.tryMove(d.fr, d.fc, +sq.dataset.r, +sq.dataset.c);
+      else { this.sel = null; this.render(); }
+      return;
+    }
+    // Plain click
+    if (!sq) return;
+    const r = +sq.dataset.r, c = +sq.dataset.c;
+    if (this.sel && (this.sel.r !== r || this.sel.c !== c)) {
+      this.tryMove(this.sel.r, this.sel.c, r, c);
+      return;
+    }
+    const p = this.b[r][c];
+    if (p && p.s === this.cfg.side) this.sel = { r, c };
+    else this.sel = null;
+    this.render();
+  }
+
+  render() {
+    this.grid.innerHTML = '';
+    const targets = this.sel ? this.legal(this.sel.r, this.sel.c) : [];
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+      const sq = document.createElement('div');
+      sq.className = 'sq ' + ((r + c) % 2 ? 'dark' : 'light');
+      sq.dataset.r = r; sq.dataset.c = c;
+      if (this.sel && this.sel.r === r && this.sel.c === c) sq.classList.add('from');
+      const q = this.b[r][c];
+      if (q && q.t === 'K' && q.s === this.cfg.side && this.cfg.kingSafe && this.isKingInDanger(r, c)) sq.classList.add('danger');
+      if (this.cfg.target && this.cfg.target.r === r && this.cfg.target.c === c) sq.classList.add('goal');
+      if (targets.find(m => m.tr === r && m.tc === c)) {
+        if (q) sq.classList.add('cap');
+        else { const d = document.createElement('div'); d.className = 'dot'; sq.appendChild(d); }
+      }
+      if (c === 0) { const n = document.createElement('span'); n.className = 'coord'; n.style.left = '2px'; n.style.top = '1px'; n.textContent = 8 - r; sq.appendChild(n); }
+      if (r === 7) { const f = document.createElement('span'); f.className = 'coord'; f.style.right = '2px'; f.style.bottom = '1px'; f.textContent = 'abcdefgh'[c]; sq.appendChild(f); }
+      if (q) {
+        const p = pieceEl(q);
+        if (this.drag && this.drag.ghost && this.drag.fr === r && this.drag.fc === c) p.style.visibility = 'hidden';
+        sq.appendChild(p);
+      }
+      sq.addEventListener('pointerdown', e => this.onDown(e, r, c));
+      this.grid.appendChild(sq);
+    }
+  }
+
+  isKingInDanger(r, c) {
+    return isAttacked(this.b, r, c, other(this.cfg.side));
+  }
+}
+
+// ---- piece cards ----
+const pieceCards = [
+  { tag: 'Replaces the Queen', name: 'Chancellor (Rook + Knight)',
+    text: ['Moves any number of squares straight along a rank or file, like a rook.', 'Also makes one knight jump (2 and 1 squares).', 'Sliding moves cannot pass through pieces. The knight jump can.'],
+    side: 'w', goal: 'Goal: capture the black pawn on the right of the board.',
+    target: { r: 4, c: 6 }, success: 'Captured! The Chancellor slides along the rank to reach it.',
+    setup: [{ t: 'C', s: 'w', r: 4, c: 3 }, { t: 'p', s: 'b', r: 4, c: 6 }, { t: 'p', s: 'w', r: 2, c: 3 }] },
+  { tag: 'Replaces the Rook', name: 'Princess (Bishop + Knight)',
+    text: ['Moves any number of squares diagonally, like a bishop.', 'Also makes one knight jump.', 'Sliding moves cannot pass through pieces.'],
+    side: 'w', goal: 'Goal: capture the black pawn in the top-left corner.',
+    target: { r: 1, c: 0 }, success: 'Captured! The Princess slid diagonally to the corner.',
+    setup: [{ t: 'P', s: 'w', r: 4, c: 3 }, { t: 'p', s: 'b', r: 1, c: 0 }, { t: 'p', s: 'w', r: 2, c: 1 }] },
+  { tag: 'Replaces the Bishop', name: 'Grasshopper',
+    text: ['Moves in any of 8 directions, but only by hopping.', 'It jumps over exactly the first piece in that line (any colour) and lands on the square right after it.', 'It lands on an empty square or captures an enemy there. It cannot land on its own colour.'],
+    side: 'w', goal: 'Goal: hop over the white pawn and capture the black pawn above it.',
+    target: { r: 1, c: 3 }, success: 'Captured! The Grasshopper hopped over its own pawn to land on the enemy.',
+    hint: 'Not that one. A Grasshopper must jump over exactly one piece, then land on the next square.',
+    setup: [{ t: 'G', s: 'w', r: 4, c: 3 }, { t: 'p', s: 'w', r: 2, c: 3 }, { t: 'p', s: 'b', r: 1, c: 3 }, { t: 'p', s: 'w', r: 4, c: 5 }] },
+  { tag: 'Replaces the Knight', name: 'Zebra (3-2 leaper)',
+    text: ['Jumps 3 squares in one direction and 2 in the other.', 'Jumps over pieces, and captures an enemy on its landing square.'],
+    side: 'w', goal: 'Goal: capture the black pawn with one Zebra jump.',
+    target: { r: 1, c: 5 }, success: 'Captured! A 3-2 jump is the Zebra\'s move.',
+    setup: [{ t: 'Z', s: 'w', r: 4, c: 3 }, { t: 'p', s: 'b', r: 1, c: 5 }, { t: 'p', s: 'w', r: 3, c: 3 }] },
+  { tag: 'The King (unchanged)', name: 'King',
+    text: ['Moves one square in any direction.', 'Cannot move onto a square an enemy piece attacks.'],
+    side: 'w', kingSafe: true, goal: 'Goal: the king captures the black pawn next to it, on a safe square.',
+    target: { r: 3, c: 4 }, success: 'Captured! The king took a safe square.',
+    setup: [{ t: 'K', s: 'w', r: 4, c: 3 }, { t: 'p', s: 'b', r: 3, c: 4 }, { t: 'K', s: 'b', r: 0, c: 0 }] },
+  { tag: 'The Pawn (unchanged, plus promotion)', name: 'Pawn',
+    text: ['Moves one square straight forward. From its starting row it may move two.', 'Captures one square diagonally forward.', 'Reaching the far side promotes it.'],
+    side: 'w', goal: 'Goal: capture the black pawn diagonally in front.',
+    target: { r: 5, c: 4 }, success: 'Captured! Pawns capture diagonally.',
+    hint: 'Pawns cannot capture straight ahead. Try the diagonal.',
+    setup: [{ t: 'p', s: 'w', r: 6, c: 3 }, { t: 'p', s: 'b', r: 5, c: 4 }, { t: 'p', s: 'w', r: 2, c: 0 }] }
+];
+
+const grid = document.getElementById('pieces');
+for (const card of pieceCards) {
+  const el = document.createElement('div');
+  el.className = 'card';
+  const info = document.createElement('div');
+  info.className = 'info';
+  info.innerHTML = `<span class="tag">${card.tag}</span><h3>${card.name}</h3><ul>${card.text.map(t => `<li>${t}</li>`).join('')}</ul>`;
+  el.appendChild(info);
+  new Practice(el, card);
+  grid.appendChild(el);
+}
+
+// Capture section
+const capHost = document.getElementById('capture-demo');
+new Practice(capHost, {
+  side: 'w', setup: [{ t: 'G', s: 'w', r: 4, c: 3 }, { t: 'p', s: 'w', r: 2, c: 3 }, { t: 'p', s: 'b', r: 1, c: 3 }],
+  goal: 'Capture the black pawn with the Grasshopper.', target: { r: 1, c: 3 }, success: 'Captured! Hop, land, capture.'
+});
+new Practice(capHost, {
+  side: 'w', setup: [{ t: 'p', s: 'w', r: 6, c: 3 }, { t: 'p', s: 'b', r: 5, c: 4 }],
+  goal: 'Capture the black pawn with your pawn.', target: { r: 5, c: 4 }, success: 'Captured diagonally!'
+});
+
+// Check section (you move the black king out of check)
+const chkHost = document.getElementById('check-demo');
+new Practice(chkHost, {
+  side: 'b', kingSafe: true, escape: true,
+  setup: [{ t: 'K', s: 'b', r: 0, c: 4 }, { t: 'P', s: 'w', r: 4, c: 0 }, { t: 'K', s: 'w', r: 7, c: 7 }],
+  goal: 'Your black king is in check from the Princess. Move the king to a safe square.',
+  success: 'Escaped! The king moved out of the Princess\'s line.'
+});
+new Practice(chkHost, {
+  side: 'b', kingSafe: true, escape: true,
+  setup: [{ t: 'K', s: 'b', r: 0, c: 4 }, { t: 'Z', s: 'w', r: 3, c: 6 }, { t: 'K', s: 'w', r: 7, c: 7 }],
+  goal: 'The Zebra gives check and cannot be blocked. Move the king to safety.',
+  success: 'Escaped! A Zebra check has to be escaped by moving the king.'
+});
+</script>
+</body>
+</html>
