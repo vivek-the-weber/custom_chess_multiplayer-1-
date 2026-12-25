@@ -3,66 +3,258 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Custom Chess Online</title>
+<title>Custom Chess</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-  body { font-family: system-ui, sans-serif; background: #1d1d1f; color: #eee; margin: 0; padding: 24px;
-         display: flex; flex-direction: column; align-items: center; user-select: none; -webkit-user-select: none; }
-  h1 { margin: 0 0 12px; }
-  .panel { background: #26262a; border-radius: 10px; padding: 20px; width: 340px; text-align: center; }
-  .panel input { width: 130px; padding: 8px; font-size: 16px; text-transform: uppercase; letter-spacing: 2px; text-align: center; }
-  .row { display: flex; gap: 10px; justify-content: center; align-items: center; margin-top: 12px; }
-  button { padding: 8px 14px; font-size: 14px; cursor: pointer; }
-  #status { font-size: 17px; min-height: 26px; margin: 12px 0; text-align: center; }
-  .good { color: #9be39b; } .bad { color: #f29a9a; } .hint { color: #f6e27a; }
-  #codeText { font-family: monospace; font-size: 22px; letter-spacing: 3px; cursor: pointer; background: #333; padding: 2px 10px; border-radius: 6px; }
-  #board { display: grid; grid-template-columns: repeat(8, 60px); grid-template-rows: repeat(8, 60px); border: 3px solid #333; touch-action: none; }
-  .sq { width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; position: relative; box-sizing: border-box; }
-  .light { background: #ebecd0; } .dark { background: #739552; }
-  .sq.from { background: #f6f669 !important; }
-  .dot { position: absolute; width: 16px; height: 16px; border-radius: 50%; background: rgba(0,0,0,.3); pointer-events: none; }
-  .cap { outline: 4px solid rgba(220, 0, 0, .8); outline-offset: -4px; }
-  .piece { width: 56px; height: 56px; pointer-events: none; display: block; position: relative; }
+  :root {
+    --night: #120e0a;      /* page */
+    --walnut-deep: #2a1b10; /* board frame */
+    --walnut: #9a6b43;     /* dark squares */
+    --parchment: #ecdcb8;  /* light squares */
+    --panel: #1c1611;      /* cards */
+    --line: #3a2d20;       /* borders */
+    --ink: #efe5cf;        /* main text */
+    --muted: #a6957c;      /* secondary text */
+    --brass: #c9a24a;      /* accent: highlights, primary action */
+    --ember: #e8897e;      /* danger, check */
+    --sage: #9fcf93;       /* success */
+    --display: 'Fraunces', Georgia, 'Times New Roman', serif;
+    --ui: 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100vh;
+    font-family: var(--ui);
+    color: var(--ink);
+    background: radial-gradient(ellipse 80% 60% at 50% 0%, #2b2017 0%, var(--night) 70%);
+    padding: 36px 20px 56px;
+    user-select: none; -webkit-user-select: none;
+  }
+  :focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
+
+  /* Masthead */
+  .masthead { text-align: center; margin-bottom: 28px; }
+  .masthead h1 {
+    font-family: var(--display);
+    font-weight: 700;
+    font-size: clamp(34px, 5vw, 46px);
+    letter-spacing: -0.01em;
+    margin: 0;
+    font-variation-settings: "opsz" 144;
+  }
+  .masthead .rule { width: 56px; height: 2px; background: var(--brass); margin: 14px auto 0; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+
+  /* Buttons */
+  .btn {
+    font: 600 14px/1 var(--ui);
+    padding: 11px 16px;
+    border-radius: 9px;
+    border: 1px solid var(--line);
+    background: #2a2118;
+    color: var(--ink);
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+  }
+  .btn:hover { border-color: #5a4630; background: #332820; }
+  .btn.primary { background: var(--brass); border-color: var(--brass); color: #1a130b; }
+  .btn.primary:hover { background: #d6b15d; border-color: #d6b15d; }
+  .btn.quiet { background: transparent; }
+  .btn.danger:hover { color: var(--ember); border-color: #6b3a34; }
+
+  /* Lobby */
+  #lobby {
+    max-width: 420px;
+    margin: 0 auto;
+    padding: 30px 28px 26px;
+    text-align: center;
+  }
+  #lobby h2 { font-family: var(--display); font-size: 28px; font-weight: 500; margin: 0 0 6px; }
+  .lede { color: var(--muted); margin: 0 0 22px; line-height: 1.5; font-size: 15px; }
+  #create { width: 100%; padding: 14px 16px; font-size: 15px; }
+  .divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; margin: 22px 0 16px; }
+  .divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  .join-row { display: flex; gap: 10px; }
+  #code {
+    flex: 1; min-width: 0;
+    padding: 11px 14px;
+    font: 600 18px/1 var(--ui);
+    letter-spacing: .24em;
+    text-align: center;
+    background: #140f0b;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+  }
+  #code::placeholder { color: #5e4f3d; letter-spacing: .08em; font-weight: 500; }
+  #code:focus { outline: none; border-color: var(--brass); }
+  .note { min-height: 20px; margin-top: 14px; font-size: 14px; }
+
+  /* Game */
+  .game {
+    display: flex;
+    gap: 28px;
+    align-items: flex-start;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .board-wrap {
+    padding: 14px;
+    border-radius: 12px;
+    background: linear-gradient(145deg, #3a2716, var(--walnut-deep));
+    box-shadow: 0 30px 60px -20px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.06);
+  }
+  #board {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    grid-template-rows: repeat(8, 1fr);
+    width: min(84vw, 540px);
+    aspect-ratio: 1 / 1;
+    border-radius: 4px;
+    overflow: hidden;
+    touch-action: none;
+  }
+  .sq {
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+  .sq.light { background: var(--parchment); }
+  .sq.dark  { background: var(--walnut); }
+  .sq::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  }
+  .sq.last::after  { background: rgba(201, 162, 74, .32); }
+  .sq.from::after  { background: rgba(201, 162, 74, .55); }
+  .sq.check::after { background: radial-gradient(circle, rgba(220, 70, 60, .9) 0%, rgba(220, 70, 60, .35) 55%, rgba(220, 70, 60, 0) 72%); }
+  .dot {
+    position: absolute; width: 26%; height: 26%; border-radius: 50%;
+    background: rgba(38, 24, 14, .38); pointer-events: none; z-index: 1;
+  }
+  .cap { box-shadow: inset 0 0 0 4px rgba(232, 137, 126, .85); }
+  .piece {
+    position: relative; z-index: 1;
+    width: 84%; height: 84%;
+    display: block;
+    pointer-events: none;
+    filter: drop-shadow(0 3px 2px rgba(0,0,0,.28));
+  }
   .piece svg, .piece img { width: 100%; height: 100%; display: block; object-fit: contain; pointer-events: none; }
-  .ghost { position: fixed; width: 56px; height: 56px; pointer-events: none; z-index: 1000; }
-  .coord { position: absolute; font-size: 10px; color: #333; pointer-events: none; }
-  #game { display: flex; flex-direction: column; align-items: center; }
-  #game[hidden], #lobby[hidden] { display: none; }
+  .coord {
+    position: absolute; z-index: 2; pointer-events: none;
+    font: 600 11px/1 var(--display);
+  }
+  .light .coord { color: var(--walnut); }
+  .dark .coord  { color: var(--parchment); }
+  .ghost {
+    position: fixed; pointer-events: none; z-index: 1000;
+    filter: drop-shadow(0 12px 12px rgba(0,0,0,.5));
+    transform: scale(1.06);
+  }
+
+  .panel {
+    width: 280px;
+    padding: 24px 22px;
+    display: flex; flex-direction: column; gap: 18px;
+  }
+  .seat { color: var(--muted); font-size: 15px; }
+  .seat strong { color: var(--ink); font-family: var(--display); font-weight: 500; font-size: 20px; margin-left: 4px; }
+  #status { font-size: 17px; line-height: 1.4; min-height: 48px; }
+  .code-row { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 14px; }
+  #codeText {
+    font: 600 16px/1 var(--ui);
+    letter-spacing: .2em;
+    color: var(--ink);
+    background: #140f0b;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 10px;
+    cursor: pointer;
+  }
+  #codeText:hover { border-color: var(--brass); }
+  .actions { display: flex; flex-direction: column; gap: 8px; }
+  .actions .btn { width: 100%; }
+
+  .good { color: var(--sage); }
+  .bad  { color: var(--ember); }
+  .hint { color: #e7c56b; }
+
+  /* Tutorial */
+  .learn { max-width: 1040px; margin: 56px auto 0; }
+  .learn h2 { font-family: var(--display); font-size: 28px; font-weight: 500; margin: 0 0 6px; text-align: center; }
+  .learn .lede { text-align: center; }
+  .learn iframe {
+    display: block;
+    width: 100%; height: 85vh; min-height: 600px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: var(--night);
+  }
+
+  @media (max-width: 900px) {
+    .game { flex-direction: column; align-items: center; }
+    .panel { width: min(84vw, 540px); }
+    .actions { flex-direction: row; flex-wrap: wrap; }
+    .actions .btn { width: auto; flex: 1; }
+  }
 </style>
 </head>
 <body>
-<h1>Custom Chess Online</h1>
+<header class="masthead">
+  <h1>Custom Chess</h1>
+  <div class="rule"></div>
+</header>
 
-<div id="lobby" class="panel">
-  <button id="create">Create new game</button>
-  <div class="row" style="margin-top:18px;">
-    <input id="code" maxlength="5" placeholder="CODE">
-    <button id="join">Join</button>
+<section id="lobby" class="card">
+  <h2>Start a match</h2>
+  <p class="lede">Create a game and send the code to your opponent, or enter the code they sent you.</p>
+  <button id="create" class="btn primary">Create game</button>
+  <div class="divider">or join one</div>
+  <div class="join-row">
+    <input id="code" maxlength="5" placeholder="Game code" autocomplete="off" aria-label="Game code">
+    <button id="join" class="btn">Join</button>
   </div>
-  <div id="lobbyMsg" class="hint" style="margin-top:14px;font-size:14px;"></div>
-</div>
-
-
-<section id="learn" style="width:100%;max-width:1040px;margin-top:28px;">
-  <h2 style="text-align:center;margin-bottom:4px;">Learn the pieces</h2>
-  <p style="text-align:center;color:#bbb;margin-top:0;">Practise every piece before you play. Drag or click to try each exercise.</p>
-  <iframe src="tutorial.html" title="Piece tutorial"
-          style="width:100%;height:85vh;min-height:600px;border:1px solid #333;border-radius:10px;background:#1d1d1f;"></iframe>
+  <div id="lobbyMsg" class="note"></div>
 </section>
 
-<div id="game" hidden>
-  <div>You are: <b id="youAre"></b> &nbsp; Game code: <span id="codeText" title="Click to copy"></span></div>
-  <div id="status"></div>
-  <div id="board"></div>
-  <div class="row">
-    <button id="sound">Sound: on</button>
-    <button id="resign">Resign</button>
-    <button id="leave">Leave game</button>
+<div id="game" class="game" hidden>
+  <div class="board-wrap">
+    <div id="board"></div>
   </div>
+  <aside class="panel card">
+    <div class="seat">You play <strong id="youAre"></strong></div>
+    <div id="status"></div>
+    <div class="code-row">
+      <span>Game code</span>
+      <button id="codeText" title="Copy code"></button>
+    </div>
+    <div class="actions">
+      <button id="sound" class="btn quiet">Sound: on</button>
+      <button id="resign" class="btn quiet danger">Resign</button>
+      <button id="leave" class="btn quiet">Leave game</button>
+    </div>
+  </aside>
 </div>
+
+<section id="learn" class="learn" hidden>
+  <h2>Learn the pieces</h2>
+  <p class="lede">Practise each piece before you play. Drag or click to try each exercise.</p>
+  <iframe src="tutorial.html" title="Piece tutorial"></iframe>
+</section>
 
 <script src="rules.js"></script>
 <script>
-const SQ = 60;
+// Square size in CSS pixels, measured so the layout can scale.
+function sqSize() { const s = document.querySelector('#board .sq'); return s ? s.offsetWidth : 64; }
 const NAMES = { K: 'King', C: 'Chancellor', P: 'Princess', G: 'Grasshopper', Z: 'Zebra', p: 'Pawn' };
 const $ = id => document.getElementById(id);
 let ws = null, myColor = null, roomCode = null, S = null, sel = null, drag = null, pendingAnim = null;
@@ -220,6 +412,8 @@ function render() {
     sq.className = 'sq ' + ((r + c) % 2 ? 'dark' : 'light');
     sq.dataset.r = r; sq.dataset.c = c;
     if (sel && sel.r === r && sel.c === c) sq.classList.add('from');
+    if (S && S.last && ((S.last.fr === r && S.last.fc === c) || (S.last.tr === r && S.last.tc === c))) sq.classList.add('last');
+    if (S && S.inCheck && S.board[r][c] && S.board[r][c].t === 'K' && S.board[r][c].s === S.turn) sq.classList.add('check');
     const t = targets.find(m => m.tr === r && m.tc === c);
     if (t) {
       if (S.board[r][c]) sq.classList.add('cap');
@@ -246,7 +440,7 @@ function render() {
     const p = boardEl.querySelector(`.sq[data-r="${a.tr}"][data-c="${a.tc}"] .piece`);
     if (p) {
       p.style.transition = 'none';
-      p.style.transform = `translate(${(fvc - tvc) * SQ}px, ${(fvr - tvr) * SQ}px)`;
+      p.style.transform = `translate(${(fvc - tvc) * sqSize()}px, ${(fvr - tvr) * sqSize()}px)`;
       void p.offsetWidth;
       p.style.transition = 'transform 0.25s ease-out';
       p.style.transform = '';
@@ -272,13 +466,15 @@ function onDragMove(e) {
     sel = { r: drag.fr, c: drag.fc };
     const g = document.createElement('div');
     g.className = 'ghost';
+    g.style.width = g.style.height = (sqSize() * 0.84) + 'px';
     g.appendChild(pieceEl(q));
     document.body.appendChild(g);
     drag.ghost = g;
     render();
   }
-  drag.ghost.style.left = (e.clientX - 28) + 'px';
-  drag.ghost.style.top = (e.clientY - 28) + 'px';
+  const half = drag.ghost.offsetWidth / 2;
+  drag.ghost.style.left = (e.clientX - half) + 'px';
+  drag.ghost.style.top = (e.clientY - half) + 'px';
 }
 
 function onDragUp(e) {
