@@ -1,4 +1,4 @@
-# Custom Chess Online
+# Weird Chess Online
 
 ## 1. Set up Supabase (free)
 1. Create a free project at https://supabase.com.

@@ -1,4 +1,4 @@
-// Custom Chess multiplayer server: serves the game, checks every move, saves games, and handles accounts.
+// Weird Chess multiplayer server: serves the game, checks every move, saves games, and handles accounts.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -240,4 +240,4 @@ async function handle(ws, msg) {
   }
 }
 
-server.listen(PORT, () => console.log(`Custom Chess server running on port ${PORT} (accounts ${AUTH_ON ? 'on' : 'off'})`));
+server.listen(PORT, () => console.log(`Weird Chess server running on port ${PORT} (accounts ${AUTH_ON ? 'on' : 'off'})`));

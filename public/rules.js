@@ -1,4 +1,4 @@
-// Shared rules for Custom Chess. Used by the browser (window.Rules) and the Node server (require).
+// Shared rules for Weird Chess. Used by the browser (window.Rules) and the Node server (require).
 (function () {
   const ORTHO = [[1,0],[-1,0],[0,1],[0,-1]];
   const DIAG = [[1,1],[1,-1],[-1,1],[-1,-1]];
