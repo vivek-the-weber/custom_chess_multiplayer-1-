@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Custom Chess Online</title>
+<style>
+  body { font-family: system-ui, sans-serif; background: #1d1d1f; color: #eee; margin: 0; padding: 24px;
+         display: flex; flex-direction: column; align-items: center; user-select: none; -webkit-user-select: none; }
+  h1 { margin: 0 0 12px; }
+  .panel { background: #26262a; border-radius: 10px; padding: 20px; width: 340px; text-align: center; }
+  .panel input { width: 130px; padding: 8px; font-size: 16px; text-transform: uppercase; letter-spacing: 2px; text-align: center; }
+  .row { display: flex; gap: 10px; justify-content: center; align-items: center; margin-top: 12px; }
+  button { padding: 8px 14px; font-size: 14px; cursor: pointer; }
+  #status { font-size: 17px; min-height: 26px; margin: 12px 0; text-align: center; }
+  .good { color: #9be39b; } .bad { color: #f29a9a; } .hint { color: #f6e27a; }
+  #codeText { font-family: monospace; font-size: 22px; letter-spacing: 3px; cursor: pointer; background: #333; padding: 2px 10px; border-radius: 6px; }
+  #board { display: grid; grid-template-columns: repeat(8, 60px); grid-template-rows: repeat(8, 60px); border: 3px solid #333; touch-action: none; }
+  .sq { width: 60px; height: 60px; display: flex; align-items: center; justify-content: center; position: relative; box-sizing: border-box; }
+  .light { background: #ebecd0; } .dark { background: #739552; }
+  .sq.from { background: #f6f669 !important; }
+  .dot { position: absolute; width: 16px; height: 16px; border-radius: 50%; background: rgba(0,0,0,.3); pointer-events: none; }
+  .cap { outline: 4px solid rgba(220, 0, 0, .8); outline-offset: -4px; }
+  .piece { width: 56px; height: 56px; pointer-events: none; display: block; position: relative; }
+  .piece svg, .piece img { width: 100%; height: 100%; display: block; object-fit: contain; pointer-events: none; }
+  .ghost { position: fixed; width: 56px; height: 56px; pointer-events: none; z-index: 1000; }
+  .coord { position: absolute; font-size: 10px; color: #333; pointer-events: none; }
+  #game { display: flex; flex-direction: column; align-items: center; }
+  #game[hidden], #lobby[hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>Custom Chess Online</h1>
+
+<div id="lobby" class="panel">
+  <button id="create">Create new game</button>
+  <div class="row" style="margin-top:18px;">
+    <input id="code" maxlength="5" placeholder="CODE">
+    <button id="join">Join</button>
+  </div>
+  <div id="lobbyMsg" class="hint" style="margin-top:14px;font-size:14px;"></div>
+</div>
+
+<div id="game" hidden>
+  <div>You are: <b id="youAre"></b> &nbsp; Game code: <span id="codeText" title="Click to copy"></span></div>
+  <div id="status"></div>
+  <div id="board"></div>
+  <div class="row">
+    <button id="resign">Resign</button>
+    <button id="leave">Leave game</button>
+  </div>
+</div>
+
+<script src="rules.js"></script>
+<script>
+const SQ = 60;
+const NAMES = { K: 'King', C: 'Chancellor', P: 'Princess', G: 'Grasshopper', Z: 'Zebra', p: 'Pawn' };
+const $ = id => document.getElementById(id);
+let ws = null, myColor = null, roomCode = null, S = null, sel = null, drag = null, pendingAnim = null;
+
+// ---------- artwork (fallback if an image is missing) ----------
+const SHAPES = {
+  K: (F, S) => `<rect x="46" y="6" width="8" height="18" fill="${S}" stroke="none"/><rect x="40" y="12" width="20" height="6" fill="${S}" stroke="none"/><path d="M34 36 Q50 30 66 36 L72 84 H28 Z"/><rect x="30" y="42" width="40" height="7"/>`,
+  C: (F, S) => `<rect x="22" y="10" width="9" height="14"/><rect x="45" y="10" width="10" height="14"/><rect x="69" y="10" width="9" height="14"/><rect x="22" y="22" width="56" height="10"/><path d="M30 34 C32 52 44 50 52 42 L68 52 L72 84 H28 Z"/><circle cx="44" cy="50" r="2.5" fill="${S}" stroke="none"/>`,
+  P: (F, S) => `<path d="M50 10 C36 24 34 40 36 56 L30 84 H70 L64 56 C66 40 64 24 50 10 Z"/><path d="M50 28 L57 42 L50 56 L43 42 Z" fill="${S}"/><path d="M40 60 Q50 54 60 60 L62 66 Q50 60 38 66 Z" fill="${S}" stroke="none"/>`,
+  G: (F, S) => `<path d="M46 30 L30 8" fill="none" stroke="${S}" stroke-width="2.5"/><path d="M54 30 L70 8" fill="none" stroke="${S}" stroke-width="2.5"/><circle cx="50" cy="34" r="8"/><ellipse cx="50" cy="54" rx="11" ry="10"/><ellipse cx="50" cy="74" rx="7" ry="13"/><path d="M40 48 L24 56 M60 48 L76 56 M42 60 L26 74 M58 60 L74 74" fill="none" stroke="${S}" stroke-width="2.5"/>`,
+  Z: (F, S) => `<path d="M38 86 L40 60 Q30 46 38 26 Q42 14 56 12 L72 20 L66 30 Q62 42 66 54 L70 86 Z"/><path d="M30 66 H46 M30 76 H48 M34 56 H46" fill="none" stroke="${S}" stroke-width="2.5"/><circle cx="58" cy="24" r="2.5" fill="${S}" stroke="none"/>`,
+  p: (F, S) => `<circle cx="50" cy="28" r="12"/><path d="M38 46 Q50 40 62 46 L68 84 H32 Z"/>`
+};
+function svgMarkup(q) {
+  const F = q.s === 'w' ? '#fafaf5' : '#262626', S = q.s === 'w' ? '#151515' : '#f2f2f2';
+  const base = `<rect x="24" y="86" width="52" height="8" rx="2"/>`;
+  return `<svg viewBox="0 0 100 100" stroke-width="3" stroke-linejoin="round"><g fill="${F}" stroke="${S}">${SHAPES[q.t](F, S)}${q.t === 'p' ? '' : base}</g></svg>`;
+}
+function pieceEl(q) {
+  const wrap = document.createElement('span');
+  wrap.className = 'piece';
+  wrap.setAttribute('aria-label', `${q.s === 'w' ? 'White' : 'Black'} ${NAMES[q.t]}`);
+  const img = document.createElement('img');
+  img.src = `pieces/${q.s}-${NAMES[q.t].toLowerCase()}.png`;
+  img.alt = ''; img.draggable = false;
+  img.onerror = () => { wrap.innerHTML = svgMarkup(q); };
+  wrap.appendChild(img);
+  return wrap;
+}
+
+// ---------- networking ----------
+function connect() {
+  return new Promise((resolve, reject) => {
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
+    ws.onopen = () => resolve();
+    ws.onerror = () => reject(new Error('no connection'));
+    ws.onmessage = e => handle(JSON.parse(e.data));
+    ws.onclose = () => setMsg('Disconnected from the server. Refresh the page to reconnect.', 'bad');
+  });
+}
+async function send(obj) {
+  if (!ws || ws.readyState !== 1) {
+    try { await connect(); } catch (e) { return setMsg('Cannot reach the server.', 'bad'); }
+  }
+  ws.send(JSON.stringify(obj));
+}
+
+function handle(msg) {
+  switch (msg.type) {
+    case 'joined':
+      myColor = msg.color; roomCode = msg.code;
+      $('lobby').hidden = true; $('game').hidden = false;
+      $('codeText').textContent = roomCode;
+      $('youAre').textContent = myColor === 'w' ? 'White' : 'Black';
+      break;
+    case 'state':
+      S = msg; pendingAnim = msg.last || null; sel = null;
+      render();
+      break;
+    case 'error':
+      setMsg(msg.message, 'bad');
+      if (S) render();
+      break;
+    case 'opponent_left':
+      setMsg('Your opponent left the game.', 'bad');
+      break;
+  }
+}
+
+// ---------- status ----------
+function setMsg(text, cls) {
+  const el = $('status');
+  el.textContent = text;
+  el.className = cls || '';
+  $('lobbyMsg').textContent = $('lobby').hidden ? '' : text;
+}
+function updateStatus() {
+  if (!S) return;
+  if (S.waiting) return setMsg(`Waiting for an opponent. Share code ${roomCode} with them.`, 'hint');
+  if (S.over) return setMsg(S.result, 'good');
+  const mine = S.turn === myColor;
+  const who = S.turn === 'w' ? 'White' : 'Black';
+  setMsg(`${who} to move${mine ? ' (your turn)' : ''}${S.inCheck ? ' - CHECK!' : ''}`,
+         S.inCheck ? 'bad' : (mine ? 'good' : ''));
+}
+
+// ---------- board ----------
+function render() {
+  const flip = myColor === 'b';           // black sees the board from its side
+  const boardEl = $('board');
+  boardEl.innerHTML = '';
+  const canMove = S && !S.waiting && !S.over && S.turn === myColor;
+  const legal = canMove ? Rules.legalMoves(S.board, S.turn, S.ep) : [];
+  const targets = sel ? legal.filter(m => m.fr === sel.r && m.fc === sel.c) : [];
+
+  for (let vr = 0; vr < 8; vr++) for (let vc = 0; vc < 8; vc++) {
+    const r = flip ? 7 - vr : vr, c = flip ? 7 - vc : vc;
+    const sq = document.createElement('div');
+    sq.className = 'sq ' + ((r + c) % 2 ? 'dark' : 'light');
+    sq.dataset.r = r; sq.dataset.c = c;
+    if (sel && sel.r === r && sel.c === c) sq.classList.add('from');
+    const t = targets.find(m => m.tr === r && m.tc === c);
+    if (t) {
+      if (S.board[r][c]) sq.classList.add('cap');
+      else { const d = document.createElement('div'); d.className = 'dot'; sq.appendChild(d); }
+    }
+    if (vc === 0) { const n = document.createElement('span'); n.className = 'coord'; n.style.left = '2px'; n.style.top = '1px'; n.textContent = flip ? vr + 1 : 8 - vr; sq.appendChild(n); }
+    if (vr === 7) { const f = document.createElement('span'); f.className = 'coord'; f.style.right = '2px'; f.style.bottom = '1px'; f.textContent = 'abcdefgh'[c]; sq.appendChild(f); }
+    const q = S ? S.board[r][c] : null;
+    if (q) {
+      const p = pieceEl(q);
+      if (drag && drag.ghost && drag.fr === r && drag.fc === c) p.style.visibility = 'hidden';
+      sq.appendChild(p);
+    }
+    sq.addEventListener('pointerdown', e => onDown(e, r, c));
+    boardEl.appendChild(sq);
+  }
+
+  // Glide the piece that just moved (from either player) to its new square.
+  if (pendingAnim && S) {
+    const a = pendingAnim;
+    pendingAnim = null;
+    const fvr = flip ? 7 - a.fr : a.fr, fvc = flip ? 7 - a.fc : a.fc;
+    const tvr = flip ? 7 - a.tr : a.tr, tvc = flip ? 7 - a.tc : a.tc;
+    const p = boardEl.querySelector(`.sq[data-r="${a.tr}"][data-c="${a.tc}"] .piece`);
+    if (p) {
+      p.style.transition = 'none';
+      p.style.transform = `translate(${(fvc - tvc) * SQ}px, ${(fvr - tvr) * SQ}px)`;
+      void p.offsetWidth;
+      p.style.transition = 'transform 0.25s ease-out';
+      p.style.transform = '';
+    }
+  }
+  updateStatus();
+}
+
+function onDown(e, r, c) {
+  if (e.button !== 0 || !S || S.waiting || S.over) return;
+  if (S.turn !== myColor) return setMsg("Wait for your opponent's move.", 'hint');
+  drag = { fr: r, fc: c, sx: e.clientX, sy: e.clientY, ghost: null };
+  window.addEventListener('pointermove', onDragMove);
+  window.addEventListener('pointerup', onDragUp);
+}
+
+function onDragMove(e) {
+  if (!drag) return;
+  if (!drag.ghost) {
+    const q = S.board[drag.fr][drag.fc];
+    if (!q || q.s !== myColor) return;
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) return;
+    sel = { r: drag.fr, c: drag.fc };
+    const g = document.createElement('div');
+    g.className = 'ghost';
+    g.appendChild(pieceEl(q));
+    document.body.appendChild(g);
+    drag.ghost = g;
+    render();
+  }
+  drag.ghost.style.left = (e.clientX - 28) + 'px';
+  drag.ghost.style.top = (e.clientY - 28) + 'px';
+}
+
+function onDragUp(e) {
+  window.removeEventListener('pointermove', onDragMove);
+  window.removeEventListener('pointerup', onDragUp);
+  const d = drag;
+  drag = null;
+  if (!d) return;
+  const under = document.elementFromPoint(e.clientX, e.clientY);
+  const sq = under && under.closest('.sq');
+  if (!d.ghost) { if (sq) clickSquare(+sq.dataset.r, +sq.dataset.c); return; }
+  d.ghost.remove();
+  if (sq) tryMove(d.fr, d.fc, +sq.dataset.r, +sq.dataset.c);
+  else { sel = null; render(); }
+}
+
+function clickSquare(r, c) {
+  if (!S || S.waiting || S.over) return;
+  if (S.turn !== myColor) return setMsg("Wait for your opponent's move.", 'hint');
+  if (sel && (sel.r !== r || sel.c !== c)) return tryMove(sel.r, sel.c, r, c);
+  const q = S.board[r][c];
+  sel = (q && q.s === myColor) ? { r, c } : null;
+  render();
+}
+
+// Client checks the move for quick feedback; the server makes the final decision.
+function tryMove(fr, fc, tr, tc) {
+  const cands = Rules.legalMoves(S.board, S.turn, S.ep).filter(m => m.fr === fr && m.fc === fc && m.tr === tr && m.tc === tc);
+  sel = null;
+  if (!cands.length) { setMsg("That piece can't move there.", 'bad'); return render(); }
+  let promo = null;
+  if (cands.length > 1) {
+    const ch = (prompt('Promote to: C (Chancellor), P (Princess), G (Grasshopper), Z (Zebra)', 'C') || 'C').toUpperCase().trim();
+    promo = cands.some(x => x.promo === ch) ? ch : 'C';
+  }
+  send({ type: 'move', fr, fc, tr, tc, promo });
+  render();
+}
+
+// ---------- lobby buttons ----------
+$('create').onclick = () => send({ type: 'create' });
+$('join').onclick = () => {
+  const code = $('code').value.trim();
+  if (!code) return setMsg('Type the game code first.', 'bad');
+  send({ type: 'join', code });
+};
+$('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('join').click(); });
+$('codeText').onclick = () => { if (navigator.clipboard && roomCode) navigator.clipboard.writeText(roomCode); };
+$('resign').onclick = () => { if (confirm('Resign this game?')) send({ type: 'resign' }); };
+$('leave').onclick = () => location.reload();
+
+connect().catch(() => setMsg('Cannot reach the server.', 'bad'));
+</script>
+</body>
+</html>
