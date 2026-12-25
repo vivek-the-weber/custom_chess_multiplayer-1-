@@ -54,6 +54,7 @@
   <div id="status"></div>
   <div id="board"></div>
   <div class="row">
+    <button id="sound">Sound: on</button>
     <button id="resign">Resign</button>
     <button id="leave">Leave game</button>
   </div>
@@ -92,11 +93,62 @@ function pieceEl(q) {
   return wrap;
 }
 
+// ---------- sound effects ----------
+// Uses sounds/move.mp3 and sounds/capture.mp3 when present; otherwise plays a built-in click.
+let soundOn = localStorage.getItem('chess:sound') !== 'off';
+const SFX = { move: new Audio('sounds/move.mp3'), capture: new Audio('sounds/capture.mp3') };
+let audioCtx = null;
+
+function synthSfx(kind) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const capture = kind === 'capture';
+    const len = capture ? 0.18 : 0.06;
+    const buf = audioCtx.createBuffer(1, Math.floor(audioCtx.sampleRate * len), audioCtx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, capture ? 3 : 6);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = capture ? 320 : 1800;
+    const gain = audioCtx.createGain();
+    gain.gain.value = capture ? 1.0 : 0.6;
+    src.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+    src.start();
+  } catch (e) { /* no audio available */ }
+}
+
+function playSfx(kind) {
+  if (!soundOn) return;
+  const a = SFX[kind];
+  a.currentTime = 0;
+  a.play().catch(() => synthSfx(kind));
+}
+
+// Decide between a normal move and a capture (including en passant) from the board before the move.
+function playMoveSound(prev, last) {
+  const moved = prev.board[last.fr][last.fc];
+  const target = prev.board[last.tr][last.tc];
+  const enPassant = moved && moved.t === 'p' && last.fc !== last.tc && !target;
+  playSfx(target || enPassant ? 'capture' : 'move');
+}
+
 // ---------- networking ----------
+// Rejoin the last game (after a refresh or a dropped connection) using the saved seat token.
+function restoreSession() {
+  const saved = localStorage.getItem('chess:session');
+  if (!saved || roomCode) return;
+  try {
+    const s = JSON.parse(saved);
+    ws.send(JSON.stringify({ type: 'rejoin', code: s.code, token: s.token }));
+  } catch (e) { localStorage.removeItem('chess:session'); }
+}
+
 function connect() {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`);
-    ws.onopen = () => resolve();
+    ws.onopen = () => { resolve(); restoreSession(); };
     ws.onerror = () => reject(new Error('no connection'));
     ws.onmessage = e => handle(JSON.parse(e.data));
     ws.onclose = () => setMsg('Disconnected from the server. Refresh the page to reconnect.', 'bad');
@@ -113,15 +165,20 @@ function handle(msg) {
   switch (msg.type) {
     case 'joined':
       myColor = msg.color; roomCode = msg.code;
+      localStorage.setItem('chess:session', JSON.stringify({ code: msg.code, color: msg.color, token: msg.token }));
       $('lobby').hidden = true; $('learn').hidden = true; $('game').hidden = false;
       $('codeText').textContent = roomCode;
       $('youAre').textContent = myColor === 'w' ? 'White' : 'Black';
       break;
-    case 'state':
+    case 'state': {
+      const prev = S;
       S = msg; pendingAnim = msg.last || null; sel = null;
+      if (prev && msg.last && JSON.stringify(msg.last) !== JSON.stringify(prev.last)) playMoveSound(prev, msg.last);
       render();
       break;
+    }
     case 'error':
+      if (!roomCode) localStorage.removeItem('chess:session');
       setMsg(msg.message, 'bad');
       if (S) render();
       break;
@@ -270,8 +327,15 @@ $('join').onclick = () => {
 };
 $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('join').click(); });
 $('codeText').onclick = () => { if (navigator.clipboard && roomCode) navigator.clipboard.writeText(roomCode); };
+function updateSoundButton() { $('sound').textContent = 'Sound: ' + (soundOn ? 'on' : 'off'); }
+$('sound').onclick = () => {
+  soundOn = !soundOn;
+  localStorage.setItem('chess:sound', soundOn ? 'on' : 'off');
+  updateSoundButton();
+};
+updateSoundButton();
 $('resign').onclick = () => { if (confirm('Resign this game?')) send({ type: 'resign' }); };
-$('leave').onclick = () => location.reload();
+$('leave').onclick = () => { localStorage.removeItem('chess:session'); location.reload(); };
 
 connect().catch(() => setMsg('Cannot reach the server.', 'bad'));
 </script>

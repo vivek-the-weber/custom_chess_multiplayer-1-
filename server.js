@@ -1,9 +1,11 @@
-// Custom Chess multiplayer server: serves the game and runs each match with server-side rule checks.
+// Custom Chess multiplayer server: serves the game, checks every move, and saves games to Supabase.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { randomUUID } = require('crypto');
 const { WebSocketServer } = require('ws');
 const Rules = require('./public/rules.js');
+const store = require('./store');
 
 const PUBLIC = path.join(__dirname, 'public');
 const PORT = process.env.PORT || 3000;
@@ -22,13 +24,13 @@ const server = http.createServer((req, res) => {
 });
 
 const wss = new WebSocketServer({ server });
-const rooms = new Map();
+const rooms = new Map();           // games with players connected right now (cache of the database)
 const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-function makeCode() {
+async function makeCode() {
   let code;
   do { code = Array.from({ length: 5 }, () => CHARS[Math.floor(Math.random() * CHARS.length)]).join(''); }
-  while (rooms.has(code));
+  while (rooms.has(code) || await store.exists(code));
   return code;
 }
 
@@ -45,47 +47,82 @@ function stateMsg(room) {
   };
 }
 
+// Use the cached game, or load it from Supabase if it isn't in memory (for example after a restart).
+async function getRoom(code) {
+  if (!code) return null;
+  if (rooms.has(code)) return rooms.get(code);
+  const row = await store.load(code);
+  if (row) rooms.set(code, row);
+  return row;
+}
+
 wss.on('connection', ws => {
   ws.room = null;
   ws.color = null;
   ws.on('message', raw => {
     let msg;
     try { msg = JSON.parse(raw.toString()); } catch (e) { return fail(ws, 'Bad message.'); }
-    handle(ws, msg);
+    handle(ws, msg).catch(err => { console.error('Handler error:', err); fail(ws, 'Server error. Please try again.'); });
   });
   ws.on('close', () => {
     const room = ws.room && rooms.get(ws.room);
     if (!room) return;
     if (room.players[ws.color] === ws) room.players[ws.color] = null;
+    // Save the game in Supabase. Remove it from memory once nobody is connected.
     if (!room.players.w && !room.players.b) { rooms.delete(room.code); return; }
     broadcast(room, { type: 'opponent_left' });
     broadcast(room, stateMsg(room));
   });
 });
 
-function handle(ws, msg) {
+async function handle(ws, msg) {
   switch (msg.type) {
     case 'create': {
-      const code = makeCode();
-      const room = { code, players: { w: ws, b: null }, board: Rules.initialBoard(), turn: 'w', ep: null, over: false, result: null, last: null };
+      const code = await makeCode();
+      const token = randomUUID();
+      const room = {
+        code, players: { w: ws, b: null }, tokens: { w: token, b: null },
+        board: Rules.initialBoard(), turn: 'w', ep: null, over: false, result: null, last: null, moveCount: 0
+      };
       rooms.set(code, room);
       ws.room = code; ws.color = 'w';
-      send(ws, { type: 'joined', code, color: 'w' });
+      await store.save(room);
+      send(ws, { type: 'joined', code, color: 'w', token });
       send(ws, stateMsg(room));
       return;
     }
+
     case 'join': {
       const code = String(msg.code || '').toUpperCase().trim();
-      const room = rooms.get(code);
+      const room = await getRoom(code);
       if (!room) return fail(ws, 'No game with that code.');
-      if (room.players.w && room.players.b) return fail(ws, 'That game is full.');
-      const color = room.players.b ? 'w' : 'b';
-      room.players[color] = ws;
-      ws.room = code; ws.color = color;
-      send(ws, { type: 'joined', code, color });
+      if (room.tokens.b) return fail(ws, 'That game already has two players.');
+      const token = randomUUID();
+      room.players.b = ws;
+      room.tokens.b = token;
+      ws.room = code; ws.color = 'b';
+      await store.save(room);
+      send(ws, { type: 'joined', code, color: 'b', token });
       broadcast(room, stateMsg(room));
       return;
     }
+
+    // Reconnect to a seat using the token saved in the browser (after a refresh or dropped connection).
+    case 'rejoin': {
+      const code = String(msg.code || '').toUpperCase().trim();
+      const room = await getRoom(code);
+      if (!room) return fail(ws, 'Game not found.');
+      let color = null;
+      if (msg.token && msg.token === room.tokens.w) color = 'w';
+      else if (msg.token && msg.token === room.tokens.b) color = 'b';
+      if (!color) return fail(ws, 'Could not restore your seat.');
+      room.players[color] = ws;
+      ws.room = code; ws.color = color;
+      send(ws, { type: 'joined', code, color, token: msg.token });
+      broadcast(room, stateMsg(room));
+      return;
+    }
+
     case 'move': {
       const room = ws.room && rooms.get(ws.room);
       if (!room) return fail(ws, 'You are not in a game.');
@@ -102,28 +139,35 @@ function handle(ws, msg) {
         m = matches.find(x => x.promo === msg.promo);
         if (!m) return fail(ws, 'Invalid promotion piece.');
       }
+      const mover = ws.color;
       const before = room.board;
       room.ep = Rules.epAfter(before, m);
       room.board = Rules.applyMove(before, m);
       room.last = { fr: m.fr, fc: m.fc, tr: m.tr, tc: m.tc, promo: m.promo || null };
       room.turn = room.turn === 'w' ? 'b' : 'w';
+      room.moveCount += 1;
       const st = Rules.status(room.board, room.turn, room.ep);
       if (st.mate) { room.over = true; room.result = `Checkmate! ${room.turn === 'w' ? 'Black' : 'White'} wins.`; }
       else if (st.stalemate) { room.over = true; room.result = 'Stalemate - draw.'; }
+      await store.save(room);
+      await store.recordMove(room.code, room.moveCount, mover, m);
       broadcast(room, stateMsg(room));
       return;
     }
+
     case 'resign': {
       const room = ws.room && rooms.get(ws.room);
       if (!room || room.over || !ws.color) return;
       room.over = true;
       room.result = `${ws.color === 'w' ? 'Black' : 'White'} wins - opponent resigned.`;
+      await store.save(room);
       broadcast(room, stateMsg(room));
       return;
     }
+
     default:
       return fail(ws, 'Unknown message.');
   }
 }
 
-server.listen(PORT, () => console.log(`Custom Chess server running at http://localhost:${PORT}`));
+server.listen(PORT, () => console.log(`Custom Chess server running on port ${PORT}`));

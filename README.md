@@ -1,22 +1,30 @@
 # Custom Chess Online
 
-## Run it on your computer
-1. Install Node.js 18 or newer from https://nodejs.org
-2. Open a terminal in this folder and run:
+## 1. Set up Supabase (free)
+1. Create a free project at https://supabase.com.
+2. Open **SQL Editor**, paste the contents of `schema.sql`, and click **Run**.
+3. Open **Project Settings -> API** and copy the **Project URL** and the **service_role** key.
+
+## 2. Run it locally
+1. Install Node.js 18 or newer.
+2. Copy `.env.example` to `.env` and fill in the two values from step 1.
+3. Run:
    ```
    npm install
-   npm start
+   export $(cat .env | xargs) && npm start      (Windows: set the variables in your terminal, then run npm start)
    ```
-3. Open http://localhost:3000 in a browser.
-4. Click **Create new game**, then send the code to a friend. They open the same address and click **Join** with the code.
+4. Open http://localhost:3000.
 
-To play with someone on another network, deploy this folder to a host that supports WebSockets (for example Render, Railway or Fly.io), or use a tunnel such as ngrok (`ngrok http 3000`).
+If you skip the Supabase step, the game still runs, but games are kept in memory only.
+
+## 3. Deploy (free)
+On Render, add `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` under **Environment**. Never put the service_role key in the browser code or in a public GitHub repository.
 
 ## How it works
-- `server.js` runs the games. It checks every move against the rules, so a player cannot cheat by changing the browser.
-- `public/rules.js` holds the rules (movement, check, checkmate, stalemate, en passant, promotion). The browser and the server use the same file.
-- `public/index.html` is the game screen. Pieces can be dragged or clicked. Each player sees the board from their own side.
+- `server.js` runs the games and checks every move against the rules.
+- `store.js` saves each game and every move to Supabase.
+- Players get a private seat token. If the browser refreshes or the connection drops, the game reconnects using that token.
+- `public/rules.js` holds the rules. The browser and the server use the same file.
 
-## Notes
-- Games are kept in memory. If the server restarts, games in progress are lost.
-- Castling is not used, because there are no rooks.
+## Sound effects
+Place the ElevenLabs sound files in `public/sounds/` as `move.mp3` (piece placed) and `capture.mp3` (piece captured). The game plays a built-in click until those files exist. Players can turn sound on or off with the button under the board.
