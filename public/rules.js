@@ -127,7 +127,8 @@
     return p && p.t === 'p' && Math.abs(m.tr - m.fr) === 2 ? { r: (m.fr + m.tr) / 2, c: m.fc } : null;
   }
 
-  const api = { initialBoard, legalMoves, applyMove, status, epAfter, inCheck };
+  const api = { initialBoard, legalMoves, applyMove, status, epAfter, inCheck,
+    pseudo: (b, r, c) => pseudo(b, r, c, null, false) };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.Rules = api;
 })();

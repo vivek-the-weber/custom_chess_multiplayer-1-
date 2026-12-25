@@ -270,6 +270,42 @@
     .side { width: var(--bw); max-width: 92vw; }
     .side-body { max-height: 220px; }
   }
+  /* Piece intro: one piece at a time, before sign-in */
+  .intro { max-width: 900px; margin: 0 auto; }
+  .intro-card { padding: 28px 30px; }
+  .intro-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .dots { display: flex; gap: 8px; align-items: center; }
+  .dot-step { width: 10px; height: 10px; border-radius: 50%; background: #3a2d20; transition: background-color .2s ease; }
+  .dot-step.done { background: #7d6442; }
+  .dot-step.on { background: var(--brass); }
+  .intro-body { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: center; margin-top: 22px; }
+  .step-no { font: 500 13px/1 var(--ui); color: var(--muted); margin-bottom: 10px; }
+  .intro-text h2 { font-family: var(--display); font-weight: 500; font-size: 34px; margin: 0 0 4px; font-variation-settings: "opsz" 72; }
+  .role { margin: 0 0 14px; color: var(--brass); font: 600 14px/1.3 var(--ui); }
+  .intro-text .lede { margin: 0 0 16px; color: var(--ink); font-size: 16px; line-height: 1.55; }
+  .goal { margin: 0; padding-left: 12px; border-left: 2px solid var(--brass); font-size: 15px; line-height: 1.5; color: var(--ink); }
+  .intro-text .note { text-align: left; margin-top: 14px; min-height: 22px; }
+  .intro-art { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+  .intro-piece { width: 120px; height: 120px; }
+  .intro-piece .piece { width: 100%; height: 100%; }
+  .mini-board {
+    display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+    width: min(340px, 100%); aspect-ratio: 1 / 1; border-radius: 3px; overflow: hidden;
+    box-shadow: 0 18px 36px -12px rgba(0, 0, 0, .6);
+  }
+  .mini-board .sq { cursor: pointer; }
+  .mini-board .piece { width: 84%; height: 84%; }
+  .intro-finish { padding: 40px 0 10px; text-align: center; }
+  .intro-finish h2 { font-family: var(--display); font-weight: 500; font-size: 34px; margin: 0 0 12px; }
+  .intro-finish .lede { max-width: 480px; margin: 0 auto; }
+  .intro-nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 26px; }
+  .intro-nav .btn { min-width: 150px; }
+  .intro-nav .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .replay { text-align: center; margin-top: 18px; }
+  @media (max-width: 760px) {
+    .intro-body { grid-template-columns: 1fr; }
+    .intro-art { order: -1; }
+  }
 </style>
 </head>
 <body>
@@ -277,6 +313,40 @@
   <h1>Weird Chess</h1>
   <div class="rule"></div>
 </header>
+
+<section id="intro" class="intro" hidden>
+  <div class="intro-card card">
+    <div class="intro-top">
+      <div id="introDots" class="dots"></div>
+      <button id="introSkip" class="link-btn">Skip intro</button>
+    </div>
+
+    <div id="introStepView" class="intro-body">
+      <div class="intro-text">
+        <div id="stepNo" class="step-no"></div>
+        <h2 id="stepName"></h2>
+        <p id="stepRole" class="role"></p>
+        <p id="stepText" class="lede"></p>
+        <p id="stepGoal" class="goal"></p>
+        <div id="stepMsg" class="note"></div>
+      </div>
+      <div class="intro-art">
+        <div id="introPiece" class="intro-piece"></div>
+        <div id="introBoard" class="mini-board"></div>
+      </div>
+    </div>
+
+    <div id="introFinish" class="intro-finish" hidden>
+      <h2>You're ready to play</h2>
+      <p class="lede">Sign in to create a game and keep it saved to your account. You can replay this intro any time from the lobby.</p>
+    </div>
+
+    <div class="intro-nav">
+      <button id="introBack" class="btn quiet">Back</button>
+      <button id="introNext" class="btn primary">Next</button>
+    </div>
+  </div>
+</section>
 
 <section id="lobby" class="lobby">
 
@@ -318,6 +388,7 @@
 
   <div id="lobbyMsg" class="note"></div>
   <div id="mylist" class="card games" hidden></div>
+  <div class="replay"><button id="replayIntro" class="link-btn">Replay the piece intro</button></div>
 
 </section>
 
@@ -470,7 +541,7 @@ function handle(msg) {
     case 'joined':
       myColor = msg.color; roomCode = msg.code;
       localStorage.setItem('chess:session', JSON.stringify({ code: msg.code, color: msg.color, token: msg.token }));
-      $('lobby').hidden = true; $('learn').hidden = true; $('game').hidden = false;
+      $('lobby').hidden = true; $('learn').hidden = true; $('intro').hidden = true; $('game').hidden = false;
       $('masthead').hidden = true; document.body.classList.add('in-game');
       $('codeText').textContent = roomCode;
       $('youAre').textContent = myColor === 'w' ? 'White' : 'Black';
@@ -835,6 +906,160 @@ document.querySelectorAll('.stab').forEach(btn => {
     $('tab-info').hidden = btn.dataset.tab !== 'info';
   });
 });
+
+// ---------- first-time piece intro ----------
+// One piece per screen: the player moves it once, then goes on to the next.
+const INTRO_STEPS = [
+  { t: 'p', name: 'Pawn', role: 'The foot soldier',
+    text: 'Moves one square straight forward, or two on its first move. It captures one square diagonally forward.',
+    goal: 'Capture the black pawn diagonally in front of your pawn.',
+    setup: [{ t: 'p', s: 'w', r: 6, c: 3 }, { t: 'p', s: 'b', r: 5, c: 4 }], target: { r: 5, c: 4 } },
+  { t: 'K', name: 'King', role: 'Protect at all costs',
+    text: 'Moves one square in any direction. If your king is trapped and attacked, you lose. A king can never step onto an attacked square.',
+    goal: 'Capture the black pawn next to your king.',
+    setup: [{ t: 'K', s: 'w', r: 4, c: 3 }, { t: 'p', s: 'b', r: 3, c: 4 }], target: { r: 3, c: 4 } },
+  { t: 'C', name: 'Chancellor', role: 'Replaces the queen',
+    text: 'Slides any distance in a straight line, like a rook. It also jumps like a knight.',
+    goal: 'Slide along the row and capture the black pawn on the far side.',
+    setup: [{ t: 'C', s: 'w', r: 4, c: 3 }, { t: 'p', s: 'b', r: 4, c: 6 }], target: { r: 4, c: 6 } },
+  { t: 'P', name: 'Princess', role: 'Replaces the rook',
+    text: 'Slides any distance diagonally, like a bishop. It also jumps like a knight.',
+    goal: 'Slide diagonally and capture the black pawn in the corner.',
+    setup: [{ t: 'P', s: 'w', r: 4, c: 3 }, { t: 'p', s: 'b', r: 1, c: 0 }], target: { r: 1, c: 0 } },
+  { t: 'G', name: 'Grasshopper', role: 'Replaces the bishop',
+    text: 'Moves in any straight or diagonal line, but only by hopping. It jumps over the first piece in its line and lands on the square after it, capturing an enemy there.',
+    goal: 'Hop over your own pawn and capture the black pawn beyond it.',
+    setup: [{ t: 'G', s: 'w', r: 4, c: 3 }, { t: 'p', s: 'w', r: 2, c: 3 }, { t: 'p', s: 'b', r: 1, c: 3 }], target: { r: 1, c: 3 } },
+  { t: 'Z', name: 'Zebra', role: 'Replaces the knight',
+    text: 'Leaps 3 squares in one direction and 2 in the other. It jumps over pieces.',
+    goal: 'Make one Zebra jump to capture the black pawn.',
+    setup: [{ t: 'Z', s: 'w', r: 4, c: 3 }, { t: 'p', s: 'b', r: 1, c: 5 }], target: { r: 1, c: 5 } }
+];
+let introIdx = 0, introBoardState = null, introSel = null, introStepDone = false;
+
+function startIntro() {
+  introIdx = 0;
+  $('intro').hidden = false;
+  $('lobby').hidden = true;
+  $('learn').hidden = true;
+  showIntroStep();
+}
+
+function finishIntro() {
+  localStorage.setItem('weird:intro-done', '1');
+  $('intro').hidden = true;
+  $('lobby').hidden = false;
+  $('learn').hidden = false;
+}
+
+function setIntroMsg(text, cls) {
+  $('stepMsg').textContent = text;
+  $('stepMsg').className = 'note ' + (cls || '');
+}
+
+function showIntroStep() {
+  const total = INTRO_STEPS.length;
+  const dots = $('introDots');
+  dots.innerHTML = '';
+  for (let i = 0; i < total; i++) {
+    const d = document.createElement('span');
+    d.className = 'dot-step' + (i < introIdx ? ' done' : '') + (i === introIdx ? ' on' : '');
+    dots.appendChild(d);
+  }
+  $('introBack').disabled = introIdx === 0;
+
+  if (introIdx >= total) {
+    $('introStepView').hidden = true;
+    $('introFinish').hidden = false;
+    $('introNext').textContent = 'Sign in or create account';
+    $('introNext').disabled = false;
+    return;
+  }
+
+  $('introStepView').hidden = false;
+  $('introFinish').hidden = true;
+  const st = INTRO_STEPS[introIdx];
+  $('stepNo').textContent = `Piece ${introIdx + 1} of ${total}`;
+  $('stepName').textContent = st.name;
+  $('stepRole').textContent = st.role;
+  $('stepText').textContent = st.text;
+  $('stepGoal').textContent = st.goal;
+  $('introPiece').innerHTML = '';
+  $('introPiece').appendChild(pieceEl({ t: st.t, s: 'w' }));
+
+  introBoardState = Array.from({ length: 8 }, () => Array(8).fill(null));
+  st.setup.forEach(p => introBoardState[p.r][p.c] = { t: p.t, s: p.s });
+  introSel = null;
+  introStepDone = false;
+  $('introNext').textContent = introIdx === total - 1 ? 'Continue' : 'Next';
+  $('introNext').disabled = true;
+  setIntroMsg('Try it: click your piece, then click the highlighted square.', 'hint');
+  renderIntroBoard();
+}
+
+function renderIntroBoard() {
+  const el = $('introBoard');
+  el.innerHTML = '';
+  const st = INTRO_STEPS[introIdx];
+  // Only the goal square is highlighted, so the piece is spoon-fed one clear move.
+  const highlight = introSel && Rules.pseudo(introBoardState, introSel.r, introSel.c)
+    .some(m => m.tr === st.target.r && m.tc === st.target.c);
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+    const sq = document.createElement('div');
+    sq.className = 'sq ' + ((r + c) % 2 ? 'dark' : 'light');
+    if (introSel && introSel.r === r && introSel.c === c) sq.classList.add('from');
+    if (highlight && st.target.r === r && st.target.c === c) {
+      if (introBoardState[r][c]) sq.classList.add('cap');
+      else { const d = document.createElement('div'); d.className = 'dot'; sq.appendChild(d); }
+    }
+    const q = introBoardState[r][c];
+    if (q) sq.appendChild(pieceEl(q));
+    sq.addEventListener('click', () => introClick(r, c));
+    el.appendChild(sq);
+  }
+}
+
+function introClick(r, c) {
+  if (introStepDone) return;
+  const st = INTRO_STEPS[introIdx];
+  if (introSel) {
+    const legal = Rules.pseudo(introBoardState, introSel.r, introSel.c);
+    const isTarget = legal.some(m => m.tr === st.target.r && m.tc === st.target.c) && r === st.target.r && c === st.target.c;
+    if (isTarget) {
+      introBoardState[r][c] = introBoardState[introSel.r][introSel.c];
+      introBoardState[introSel.r][introSel.c] = null;
+      introSel = null;
+      introStepDone = true;
+      setIntroMsg(`Nice. That was the ${st.name}.`, 'good');
+      $('introNext').disabled = false;
+      return renderIntroBoard();
+    }
+    if (introBoardState[r][c] && introBoardState[r][c].s === 'w') {
+      introSel = { r, c };
+    } else {
+      setIntroMsg('Look for the highlighted square.', 'bad');
+      introSel = null;
+    }
+    return renderIntroBoard();
+  }
+  const q = introBoardState[r][c];
+  if (q && q.s === 'w') {
+    introSel = { r, c };
+    setIntroMsg('Now click the highlighted square.', 'hint');
+    renderIntroBoard();
+  }
+}
+
+$('introNext').onclick = () => {
+  if (introIdx >= INTRO_STEPS.length) return finishIntro();
+  introIdx++;
+  showIntroStep();
+};
+$('introBack').onclick = () => { if (introIdx > 0) { introIdx--; showIntroStep(); } };
+$('introSkip').onclick = finishIntro;
+$('replayIntro').onclick = () => { localStorage.removeItem('weird:intro-done'); startIntro(); };
+
+if (!localStorage.getItem('weird:intro-done') && !localStorage.getItem('chess:session')) startIntro();
 
 initAccounts().then(() => connect()).catch(() => setMsg('Cannot reach the server.', 'bad'));
 </script>
