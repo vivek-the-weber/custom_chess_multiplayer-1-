@@ -274,13 +274,25 @@
   .intro { max-width: 1040px; margin: 0 auto; }
   .intro-card { padding: 22px 28px 26px; }
   .intro-top { display: flex; justify-content: space-between; align-items: center; }
-  .intro-welcome { display: flex; justify-content: center; padding: 70px 0 50px; }
-  .begin {
-    font: 600 20px/1 var(--ui); padding: 20px 56px; border-radius: 12px;
-    background: var(--brass); color: #1a130b; border: 0; cursor: pointer;
-    transition: background-color .15s ease, transform .15s ease;
+  .intro-welcome { display: flex; flex-direction: column; align-items: center; gap: 48px; padding: 64px 0 56px; }
+  .welcome-row { display: flex; align-items: flex-end; gap: clamp(10px, 2.2vw, 26px); }
+  .wp {
+    width: clamp(48px, 8.5vw, 88px); height: clamp(48px, 8.5vw, 88px);
+    animation: rise .9s cubic-bezier(.2, .7, .2, 1) both;
+    animation-delay: calc(var(--i) * 110ms + 150ms);
+    filter: drop-shadow(0 16px 14px rgba(0, 0, 0, .5));
   }
-  .begin:hover { background: #d6b15d; transform: translateY(-1px); }
+  .wp .piece { width: 100%; height: 100%; }
+  @keyframes rise { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
+  .begin {
+    font: 600 18px/1 var(--ui); letter-spacing: .01em;
+    padding: 19px 60px; border: 0; border-radius: 4px;
+    background: var(--brass); color: #1a130b; cursor: pointer;
+    box-shadow: 0 7px 0 #7a5d20, 0 18px 30px -8px rgba(0, 0, 0, .55);
+    transition: transform .12s ease, box-shadow .12s ease, background-color .12s ease;
+  }
+  .begin:hover { background: #d6b15d; transform: translateY(2px); box-shadow: 0 5px 0 #7a5d20, 0 14px 24px -8px rgba(0, 0, 0, .55); }
+  .begin:active { transform: translateY(6px); box-shadow: 0 1px 0 #7a5d20, 0 6px 12px -6px rgba(0, 0, 0, .5); }
   .intro-scene {
     display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 1.5fr);
     gap: 40px; align-items: center; padding: 26px 0 8px;
@@ -296,7 +308,18 @@
   }
   .mini-board .sq { cursor: pointer; }
   .mini-board .piece { width: 84%; height: 84%; }
-  .intro-finish { display: flex; justify-content: center; padding: 60px 0 40px; }
+  .intro-finish { display: flex; flex-direction: column; align-items: center; gap: 28px; padding: 18px 0 10px; }
+  .finish-board {
+    display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+    width: min(64vh, 560px, 100%); aspect-ratio: 1 / 1; border-radius: 3px; overflow: hidden;
+    box-shadow: 0 30px 60px -16px rgba(0, 0, 0, .7), 0 0 0 10px #2a1b10;
+  }
+  .finish-board .sq { animation: settle .5s ease both; animation-delay: var(--d, 0ms); }
+  .finish-board .piece { width: 84%; height: 84%; }
+  @keyframes settle { from { opacity: 0; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .wp, .finish-board .sq { animation: none; }
+  }
   .subtitle {
     min-height: 62px; max-width: 760px; margin: 26px auto 0;
     padding: 12px 20px; border-radius: 10px;
@@ -327,7 +350,8 @@
     </div>
 
     <div id="introStart" class="intro-welcome">
-      <button id="introBegin" class="begin">Start</button>
+      <div id="welcomeRow" class="welcome-row" aria-hidden="true"></div>
+      <button id="introBegin" class="begin">Meet the pieces</button>
     </div>
 
     <div id="introScene" class="intro-scene" hidden>
@@ -336,6 +360,7 @@
     </div>
 
     <div id="introFinish" class="intro-finish" hidden>
+      <div id="finishBoard" class="finish-board" aria-label="Full starting position"></div>
       <button id="introContinue" class="btn primary">Continue</button>
     </div>
 
@@ -962,7 +987,33 @@ function say(key, text) {
   file.play().catch(() => {});
 }
 
+function buildWelcomeRow() {
+  const row = $('welcomeRow');
+  if (row.childElementCount) return;
+  ['p', 'K', 'C', 'P', 'G', 'Z'].forEach((t, i) => {
+    const w = document.createElement('div');
+    w.className = 'wp';
+    w.style.setProperty('--i', i);
+    w.appendChild(pieceEl({ t, s: 'w' }));
+    row.appendChild(w);
+  });
+}
+
+function renderFinishBoard() {
+  const el = $('finishBoard');
+  el.innerHTML = '';
+  const start = Rules.initialBoard();
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+    const sq = document.createElement('div');
+    sq.className = 'sq ' + ((r + c) % 2 ? 'dark' : 'light');
+    sq.style.setProperty('--d', (r * 110 + c * 30) + 'ms');
+    if (start[r][c]) sq.appendChild(pieceEl(start[r][c]));
+    el.appendChild(sq);
+  }
+}
+
 function startIntro() {
+  buildWelcomeRow();
   introIdx = 0;
   $('intro').hidden = false;
   $('lobby').hidden = true;
@@ -1000,6 +1051,7 @@ function showStep() {
 
 function showFinish() {
   stopVoice();
+  renderFinishBoard();
   $('introScene').hidden = true;
   $('introNext').hidden = true;
   $('introFinish').hidden = false;
