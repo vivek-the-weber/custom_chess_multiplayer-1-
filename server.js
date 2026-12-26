@@ -1,4 +1,4 @@
-// Weird Chess multiplayer server: serves the game, checks every move, saves games, and handles accounts.
+// Weird Chess multiplayer server: serves the game, checks every move, runs the clocks, saves games, and handles accounts.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -9,8 +9,8 @@ const store = require('./store');
 
 const PUBLIC = path.join(__dirname, 'public');
 const PORT = process.env.PORT || 3000;
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.png': 'image/png', '.css': 'text/css', '.json': 'application/json' };
-// Accounts need Supabase storage and the publishable key (the key the browser is allowed to see).
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript', '.png': 'image/png', '.css': 'text/css', '.json': 'application/json', '.mp3': 'audio/mpeg' };
+// Accounts (including guest accounts) need Supabase storage and the publishable key.
 const AUTH_ON = store.enabled && !!process.env.SUPABASE_PUBLISHABLE_KEY;
 
 const server = http.createServer((req, res) => {
@@ -20,7 +20,8 @@ const server = http.createServer((req, res) => {
     return res.end(JSON.stringify({
       authEnabled: AUTH_ON,
       supabaseUrl: process.env.SUPABASE_URL || '',
-      supabaseKey: process.env.SUPABASE_PUBLISHABLE_KEY || ''
+      supabaseKey: process.env.SUPABASE_PUBLISHABLE_KEY || '',
+      timeMs: store.TIME_MS
     }));
   }
   if (p === '/') p = '/index.html';
@@ -48,13 +49,58 @@ function send(ws, obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o
 function broadcast(room, obj) { send(room.players.w, obj); send(room.players.b, obj); }
 function fail(ws, message) { send(ws, { type: 'error', message }); }
 
+// ---------- clocks ----------
+// A clock runs only while both players are seated and the game is open.
+// It pauses when a player disconnects, and resumes when both are back.
+function currentClocks(room) {
+  const c = { w: room.clocks.w, b: room.clocks.b };
+  if (room.running) c[room.running] = Math.max(0, c[room.running] - (Date.now() - room.lastTick));
+  return c;
+}
+
+function startClock(room) {
+  if (room.running || room.over || !(room.players.w && room.players.b)) return;
+  room.running = room.turn;
+  room.lastTick = Date.now();
+  room.timer = setTimeout(() => {
+    timeout(room).catch(err => console.error('Timeout error:', err));
+  }, Math.max(0, room.clocks[room.turn]));
+}
+
+function stopClock(room) {
+  clearTimeout(room.timer);
+  room.timer = null;
+  if (room.running) {
+    const used = Date.now() - room.lastTick;
+    room.clocks[room.running] = Math.max(0, room.clocks[room.running] - used);
+    room.running = null;
+  }
+}
+
+async function timeout(room) {
+  if (room.over || !room.running) return;
+  const loser = room.running;
+  stopClock(room);
+  room.clocks[loser] = 0;
+  room.over = true;
+  room.result = `${loser === 'w' ? 'Black' : 'White'} wins on time.`;
+  await persist(room);
+  broadcast(room, stateMsg(room));
+}
+
+// Saves the game with the clocks as they are right now.
+function persist(room) {
+  return store.save({ ...room, clocks: currentClocks(room) });
+}
+
 function stateMsg(room) {
   const st = Rules.status(room.board, room.turn, room.ep);
   return {
     type: 'state', board: room.board, turn: room.turn, ep: room.ep, last: room.last,
     inCheck: st.inCheck, over: room.over, result: room.result,
     waiting: !(room.players.w && room.players.b),
-    history: room.history || []
+    history: room.history || [],
+    clocks: currentClocks(room), running: room.running, serverNow: Date.now()
   };
 }
 
@@ -86,6 +132,7 @@ function takeSeat(ws, room, color) {
   ws.room = room.code;
   ws.color = color;
   send(ws, { type: 'joined', code: room.code, color, token: room.tokens[color] });
+  startClock(room);
   broadcast(room, stateMsg(room));
 }
 
@@ -104,9 +151,16 @@ wss.on('connection', ws => {
   ws.on('close', () => {
     const room = ws.room && rooms.get(ws.room);
     if (!room) return;
-    if (room.players[ws.color] === ws) room.players[ws.color] = null;
-    // The game is already saved. Remove it from memory once nobody is connected.
-    if (!room.players.w && !room.players.b) { rooms.delete(room.code); return; }
+    if (room.players[ws.color] === ws) {
+      room.players[ws.color] = null;
+      stopClock(room);                       // pause while a player is away
+    }
+    if (!room.players.w && !room.players.b) {
+      stopClock(room);
+      persist(room).catch(() => {});
+      rooms.delete(room.code);
+      return;
+    }
     broadcast(room, { type: 'opponent_left' });
     broadcast(room, stateMsg(room));
   });
@@ -130,11 +184,12 @@ async function handle(ws, msg) {
       const token = randomUUID();
       const room = {
         code, players: { w: ws, b: null }, tokens: { w: token, b: null }, users: { w: ws.userId, b: null },
-        board: Rules.initialBoard(), turn: 'w', ep: null, over: false, result: null, last: null, moveCount: 0, history: []
+        board: Rules.initialBoard(), turn: 'w', ep: null, over: false, result: null, last: null, moveCount: 0, history: [],
+        clocks: { w: store.TIME_MS, b: store.TIME_MS }, running: null, timer: null, lastTick: null
       };
       rooms.set(code, room);
       ws.room = code; ws.color = 'w';
-      await store.save(room);
+      await persist(room);
       send(ws, { type: 'joined', code, color: 'w', token });
       send(ws, stateMsg(room));
       return;
@@ -152,8 +207,9 @@ async function handle(ws, msg) {
       room.tokens.b = token;
       room.users.b = ws.userId;
       ws.room = code; ws.color = 'b';
-      await store.save(room);
+      await persist(room);
       send(ws, { type: 'joined', code, color: 'b', token });
+      startClock(room);
       broadcast(room, stateMsg(room));
       return;
     }
@@ -197,6 +253,10 @@ async function handle(ws, msg) {
       if (room.over) return fail(ws, 'The game is over.');
       if (!(room.players.w && room.players.b)) return fail(ws, 'Waiting for your opponent.');
       if (ws.color !== room.turn) return fail(ws, "It's not your turn.");
+      if (currentClocks(room)[ws.color] <= 0) {
+        await timeout(room);
+        return fail(ws, 'Time is up.');
+      }
       const { fr, fc, tr, tc } = msg;
       const matches = Rules.legalMoves(room.board, room.turn, room.ep)
         .filter(m => m.fr === fr && m.fc === fc && m.tr === tr && m.tc === tc);
@@ -208,6 +268,7 @@ async function handle(ws, msg) {
         if (!m) return fail(ws, 'Invalid promotion piece.');
       }
       const mover = ws.color;
+      stopClock(room);                       // deduct the time this move took
       const before = room.board;
       room.ep = Rules.epAfter(before, m);
       room.board = Rules.applyMove(before, m);
@@ -219,7 +280,8 @@ async function handle(ws, msg) {
       const st = Rules.status(room.board, room.turn, room.ep);
       if (st.mate) { room.over = true; room.result = `Checkmate! ${room.turn === 'w' ? 'Black' : 'White'} wins.`; }
       else if (st.stalemate) { room.over = true; room.result = 'Stalemate - draw.'; }
-      await store.save(room);
+      else startClock(room);                 // the other player's clock starts
+      await persist(room);
       await store.recordMove(room.code, room.moveCount, mover, m);
       broadcast(room, stateMsg(room));
       return;
@@ -228,9 +290,10 @@ async function handle(ws, msg) {
     case 'resign': {
       const room = ws.room && rooms.get(ws.room);
       if (!room || room.over || !ws.color) return;
+      stopClock(room);
       room.over = true;
       room.result = `${ws.color === 'w' ? 'Black' : 'White'} wins - opponent resigned.`;
-      await store.save(room);
+      await persist(room);
       broadcast(room, stateMsg(room));
       return;
     }
@@ -240,4 +303,4 @@ async function handle(ws, msg) {
   }
 }
 
-server.listen(PORT, () => console.log(`Weird Chess server running on port ${PORT} (accounts ${AUTH_ON ? 'on' : 'off'})`));
+server.listen(PORT, () => console.log(`Weird Chess server running on port ${PORT} (accounts ${AUTH_ON ? 'on' : 'off'}, ${store.TIME_MS / 60000} minutes each)`));

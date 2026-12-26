@@ -335,6 +335,13 @@
     .intro-scene { grid-template-columns: 1fr; gap: 18px; }
     .big-piece { width: 150px; height: 150px; margin: 0 auto; }
   }
+  .clock {
+    margin-left: auto; min-width: 84px; text-align: center;
+    font: 600 22px/1 var(--ui); font-variant-numeric: tabular-nums;
+    color: var(--ink); background: #140e08;
+    border: 1px solid #2e2117; border-radius: 6px; padding: 9px 10px;
+  }
+  .clock.low { color: var(--ember); border-color: #6b3a34; }
 </style>
 </head>
 <body>
@@ -395,6 +402,7 @@
     <input id="email" type="email" placeholder="Email" autocomplete="email" aria-label="Email">
     <input id="password" type="password" placeholder="Password (6+ characters)" autocomplete="current-password" aria-label="Password">
     <button id="authBtn" class="btn primary wide">Sign in</button>
+    <button id="guestBtn" class="btn quiet wide">Continue as guest</button>
     <div id="authMsg" class="note"></div>
   </div>
 
@@ -425,11 +433,13 @@
     <div id="barTop" class="player-bar">
       <div class="avatar" id="topAvatar">?</div>
       <div class="pname"><span id="topName">Opponent</span><small id="topSub"></small></div>
+      <span id="topClock" class="clock">10:00</span>
     </div>
     <div class="board-wrap"><div id="board"></div></div>
     <div id="barBottom" class="player-bar active">
       <div class="avatar" id="botAvatar">Y</div>
       <div class="pname"><span id="botName">You</span><small id="botSub"></small></div>
+      <span id="botClock" class="clock">10:00</span>
     </div>
   </div>
 
@@ -443,6 +453,7 @@
       <div id="tab-info" class="pane" hidden>
         <div class="info-row"><span>You play</span><strong id="youAre"></strong></div>
         <div class="info-row"><span>Game code</span><button id="codeText" class="code-chip" title="Copy code"></button></div>
+        <div class="info-row"><span>Time</span><strong>10 minutes each</strong></div>
         <div class="info-row"><span>Sound</span><button id="sound" class="btn quiet">Sound: on</button></div>
       </div>
     </div>
@@ -577,6 +588,7 @@ function handle(msg) {
     case 'state': {
       const prev = S;
       S = msg; pendingAnim = msg.last || null; sel = null;
+      clockSnap = { w: msg.clocks.w, b: msg.clocks.b, running: msg.running, recvAt: Date.now() };
       if (prev && msg.last && JSON.stringify(msg.last) !== JSON.stringify(prev.last)) playMoveSound(prev, msg.last);
       render();
       break;
@@ -666,6 +678,27 @@ function render() {
   updateStatus();
   updateBars();
   renderMoves();
+}
+
+// Clocks: the server sends the remaining time; the browser counts down between updates.
+let clockSnap = null;
+function clockMs(color) {
+  if (!clockSnap) return 600000;
+  let v = clockSnap[color];
+  if (clockSnap.running === color) v -= Date.now() - clockSnap.recvAt;
+  return Math.max(0, v);
+}
+function fmtClock(ms) {
+  const s = Math.ceil(ms / 1000);
+  return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+function renderClocks() {
+  if (!S || !clockSnap || myColor === null) return;
+  const mine = clockMs(myColor), theirs = clockMs(myColor === 'w' ? 'b' : 'w');
+  $('botClock').textContent = fmtClock(mine);
+  $('topClock').textContent = fmtClock(theirs);
+  $('botClock').classList.toggle('low', mine < 30000);
+  $('topClock').classList.toggle('low', theirs < 30000);
 }
 
 // Player bars: your bar is at the bottom, the opponent's at the top.
@@ -855,7 +888,7 @@ function showAccount(session) {
   $('signedin').hidden = !signedIn;
   document.querySelector('.lobby-grid').hidden = !signedIn;   // games need an account once accounts are on
   $('mylist').hidden = true;
-  if (signedIn) $('who').textContent = session.user.email;
+  if (signedIn) $('who').textContent = session.user.is_anonymous ? 'Guest' : session.user.email;
 }
 
 async function submitAuth() {
@@ -921,6 +954,10 @@ async function initAccounts() {
     await sb.auth.signOut();
     localStorage.removeItem('chess:session');
     location.reload();
+  };
+  $('guestBtn').onclick = async () => {
+    const { error } = await sb.auth.signInAnonymously();
+    if (error) setAuthMsg('Guest play is not turned on for this project yet.', 'bad');
   };
   sb.auth.onAuthStateChange((_event, session) => showAccount(session));
   const { data } = await sb.auth.getSession();
@@ -1187,6 +1224,8 @@ setVoiceLabel();
 $('replayIntro').onclick = () => { localStorage.removeItem('weird:intro-done'); startIntro(); };
 
 if (!localStorage.getItem('weird:intro-done') && !localStorage.getItem('chess:session')) startIntro();
+
+setInterval(renderClocks, 250);
 
 initAccounts().then(() => connect()).catch(() => setMsg('Cannot reach the server.', 'bad'));
 </script>

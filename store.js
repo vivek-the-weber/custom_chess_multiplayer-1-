@@ -24,12 +24,17 @@ function toRow(room) {
     black_token: room.tokens.b,
     white_user: room.users.w,
     black_user: room.users.b,
+    white_ms: room.clocks.w,
+    black_ms: room.clocks.b,
     move_count: room.moveCount,
     updated_at: new Date().toISOString()
   };
 }
 
 exports.enabled = !!client;
+
+// Each player's time at the start of a game. Set GAME_MINUTES to change it (default 10).
+exports.TIME_MS = Math.round(Number(process.env.GAME_MINUTES || 10) * 60 * 1000);
 
 // Returns the user id for a valid sign-in token, or null.
 exports.verifyToken = async token => {
@@ -90,6 +95,8 @@ exports.load = async code => {
     players: { w: null, b: null },
     tokens: { w: data.white_token, b: data.black_token },
     users: { w: data.white_user, b: data.black_user },
+    clocks: { w: data.white_ms ?? exports.TIME_MS, b: data.black_ms ?? exports.TIME_MS },
+    running: null, timer: null, lastTick: null,
     board: data.board, turn: data.turn, ep: data.ep, last: data.last,
     over: data.over, result: data.result, moveCount: data.move_count
   };
