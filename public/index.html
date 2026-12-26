@@ -314,11 +314,12 @@
     width: min(64vh, 560px, 100%); aspect-ratio: 1 / 1; border-radius: 3px; overflow: hidden;
     box-shadow: 0 30px 60px -16px rgba(0, 0, 0, .7), 0 0 0 10px #2a1b10;
   }
-  .finish-board .sq { animation: settle .5s ease both; animation-delay: var(--d, 0ms); }
+  .finish-board .sq.reveal { animation: settle .5s ease both; animation-delay: var(--d, 0ms); }
+  .free-actions { margin-top: -8px; }
   .finish-board .piece { width: 84%; height: 84%; }
   @keyframes settle { from { opacity: 0; } to { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) {
-    .wp, .finish-board .sq { animation: none; }
+    .wp, .finish-board .sq.reveal { animation: none; }
   }
   .subtitle {
     min-height: 62px; max-width: 760px; margin: 26px auto 0;
@@ -360,7 +361,10 @@
     </div>
 
     <div id="introFinish" class="intro-finish" hidden>
-      <div id="finishBoard" class="finish-board" aria-label="Full starting position"></div>
+      <div id="finishBoard" class="finish-board" aria-label="Chess board, free play"></div>
+      <div class="free-actions">
+        <button id="freeReset" class="link-btn">Reset board</button>
+      </div>
       <button id="introContinue" class="btn primary">Continue</button>
     </div>
 
@@ -999,18 +1003,80 @@ function buildWelcomeRow() {
   });
 }
 
-function renderFinishBoard() {
+// Free play at the end of the intro: both sides, with the real rules.
+let freeBoard = null, freeTurn = 'w', freeEp = null, freeSel = null, freeLast = null, freeOver = false;
+
+function resetFreeBoard(reveal) {
+  freeBoard = Rules.initialBoard();
+  freeTurn = 'w'; freeEp = null; freeSel = null; freeLast = null; freeOver = false;
+  renderFreeBoard(reveal);
+  $('subtitle').textContent = 'Your board. Play both sides, or press Continue.';
+}
+
+function renderFinishBoard() { resetFreeBoard(true); }
+
+function renderFreeBoard(reveal) {
   const el = $('finishBoard');
   el.innerHTML = '';
-  const start = Rules.initialBoard();
+  const legal = freeSel && !freeOver
+    ? Rules.legalMoves(freeBoard, freeTurn, freeEp).filter(m => m.fr === freeSel.r && m.fc === freeSel.c)
+    : [];
   for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
     const sq = document.createElement('div');
     sq.className = 'sq ' + ((r + c) % 2 ? 'dark' : 'light');
-    sq.style.setProperty('--d', (r * 110 + c * 30) + 'ms');
-    if (start[r][c]) sq.appendChild(pieceEl(start[r][c]));
+    if (reveal) { sq.classList.add('reveal'); sq.style.setProperty('--d', (r * 110 + c * 30) + 'ms'); }
+    if (freeSel && freeSel.r === r && freeSel.c === c) sq.classList.add('from');
+    if (freeLast && ((freeLast.fr === r && freeLast.fc === c) || (freeLast.tr === r && freeLast.tc === c))) sq.classList.add('last');
+    if (legal.some(m => m.tr === r && m.tc === c)) {
+      if (freeBoard[r][c]) sq.classList.add('cap');
+      else { const d = document.createElement('div'); d.className = 'dot'; sq.appendChild(d); }
+    }
+    if (freeBoard[r][c]) sq.appendChild(pieceEl(freeBoard[r][c]));
+    sq.addEventListener('click', () => freeClick(r, c));
     el.appendChild(sq);
   }
 }
+
+function freeClick(r, c) {
+  if (freeOver) return;
+  if (freeSel) {
+    const cands = Rules.legalMoves(freeBoard, freeTurn, freeEp)
+      .filter(m => m.fr === freeSel.r && m.fc === freeSel.c && m.tr === r && m.tc === c);
+    if (cands.length) {
+      let m = cands[0];
+      if (cands.length > 1) {
+        const ch = (prompt('Promote to: C (Chancellor), P (Princess), G (Grasshopper), Z (Zebra)', 'C') || 'C').toUpperCase().trim();
+        m = cands.find(x => x.promo === ch) || cands[0];
+      }
+      return freeMove(m);
+    }
+  }
+  const q = freeBoard[r][c];
+  freeSel = (q && q.s === freeTurn) ? { r, c } : null;
+  renderFreeBoard(false);
+}
+
+function freeMove(m) {
+  const before = freeBoard;
+  freeEp = Rules.epAfter(before, m);
+  freeBoard = Rules.applyMove(before, m);
+  freeLast = m;
+  freeTurn = freeTurn === 'w' ? 'b' : 'w';
+  freeSel = null;
+  const st = Rules.status(freeBoard, freeTurn, freeEp);
+  if (st.mate) {
+    freeOver = true;
+    $('subtitle').textContent = `Checkmate. ${freeTurn === 'w' ? 'Black' : 'White'} wins.`;
+  } else if (st.stalemate) {
+    freeOver = true;
+    $('subtitle').textContent = 'Stalemate. The game is a draw.';
+  } else {
+    $('subtitle').textContent = `${freeTurn === 'w' ? 'White' : 'Black'} to move${st.inCheck ? '. Check!' : '.'}`;
+  }
+  renderFreeBoard(false);
+}
+
+$('freeReset').onclick = () => { stopVoice(); resetFreeBoard(false); };
 
 function startIntro() {
   buildWelcomeRow();
@@ -1051,7 +1117,7 @@ function showStep() {
 
 function showFinish() {
   stopVoice();
-  renderFinishBoard();
+  resetFreeBoard(true);
   $('introScene').hidden = true;
   $('introNext').hidden = true;
   $('introFinish').hidden = false;
