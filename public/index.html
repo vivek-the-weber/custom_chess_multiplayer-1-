@@ -1010,14 +1010,13 @@ function showFinish() {
 function renderIntroBoard() {
   const el = $('introBoard');
   el.innerHTML = '';
-  const st = INTRO[introIdx];
-  const highlight = introSel && Rules.pseudo(introBoardState, introSel.r, introSel.c)
-    .some(m => m.tr === st.target.r && m.tc === st.target.c);
+  // Dots show every square the selected piece can reach. Captures get a ring.
+  const legal = introSel ? Rules.pseudo(introBoardState, introSel.r, introSel.c) : [];
   for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
     const sq = document.createElement('div');
     sq.className = 'sq ' + ((r + c) % 2 ? 'dark' : 'light');
     if (introSel && introSel.r === r && introSel.c === c) sq.classList.add('from');
-    if (highlight && st.target.r === r && st.target.c === c) {
+    if (legal.some(m => m.tr === r && m.tc === c)) {
       if (introBoardState[r][c]) sq.classList.add('cap');
       else { const d = document.createElement('div'); d.className = 'dot'; sq.appendChild(d); }
     }
