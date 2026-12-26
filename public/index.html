@@ -270,41 +270,46 @@
     .side { width: var(--bw); max-width: 92vw; }
     .side-body { max-height: 220px; }
   }
-  /* Piece intro: one piece at a time, before sign-in */
-  .intro { max-width: 900px; margin: 0 auto; }
-  .intro-card { padding: 28px 30px; }
-  .intro-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .dots { display: flex; gap: 8px; align-items: center; }
-  .dot-step { width: 10px; height: 10px; border-radius: 50%; background: #3a2d20; transition: background-color .2s ease; }
-  .dot-step.done { background: #7d6442; }
-  .dot-step.on { background: var(--brass); }
-  .intro-body { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: center; margin-top: 22px; }
-  .step-no { font: 500 13px/1 var(--ui); color: var(--muted); margin-bottom: 10px; }
-  .intro-text h2 { font-family: var(--display); font-weight: 500; font-size: 34px; margin: 0 0 4px; font-variation-settings: "opsz" 72; }
-  .role { margin: 0 0 14px; color: var(--brass); font: 600 14px/1.3 var(--ui); }
-  .intro-text .lede { margin: 0 0 16px; color: var(--ink); font-size: 16px; line-height: 1.55; }
-  .goal { margin: 0; padding-left: 12px; border-left: 2px solid var(--brass); font-size: 15px; line-height: 1.5; color: var(--ink); }
-  .intro-text .note { text-align: left; margin-top: 14px; min-height: 22px; }
-  .intro-art { display: flex; flex-direction: column; align-items: center; gap: 18px; }
-  .intro-piece { width: 120px; height: 120px; }
-  .intro-piece .piece { width: 100%; height: 100%; }
+  /* Piece intro: spoken walkthrough with subtitles */
+  .intro { max-width: 1040px; margin: 0 auto; }
+  .intro-card { padding: 22px 28px 26px; }
+  .intro-top { display: flex; justify-content: space-between; align-items: center; }
+  .intro-welcome { display: flex; justify-content: center; padding: 70px 0 50px; }
+  .begin {
+    font: 600 20px/1 var(--ui); padding: 20px 56px; border-radius: 12px;
+    background: var(--brass); color: #1a130b; border: 0; cursor: pointer;
+    transition: background-color .15s ease, transform .15s ease;
+  }
+  .begin:hover { background: #d6b15d; transform: translateY(-1px); }
+  .intro-scene {
+    display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 1.5fr);
+    gap: 40px; align-items: center; padding: 26px 0 8px;
+  }
+  .intro-left { display: flex; justify-content: center; }
+  .big-piece { width: min(280px, 36vw); height: min(280px, 36vw); }
+  .big-piece .piece { width: 100%; height: 100%; filter: drop-shadow(0 16px 18px rgba(0,0,0,.45)); }
+  .intro-right { display: flex; justify-content: center; }
   .mini-board {
     display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
-    width: min(340px, 100%); aspect-ratio: 1 / 1; border-radius: 3px; overflow: hidden;
-    box-shadow: 0 18px 36px -12px rgba(0, 0, 0, .6);
+    width: min(50vh, 500px, 100%); aspect-ratio: 1 / 1; border-radius: 3px; overflow: hidden;
+    box-shadow: 0 24px 50px -12px rgba(0, 0, 0, .6);
   }
   .mini-board .sq { cursor: pointer; }
   .mini-board .piece { width: 84%; height: 84%; }
-  .intro-finish { padding: 40px 0 10px; text-align: center; }
-  .intro-finish h2 { font-family: var(--display); font-weight: 500; font-size: 34px; margin: 0 0 12px; }
-  .intro-finish .lede { max-width: 480px; margin: 0 auto; }
-  .intro-nav { display: flex; justify-content: space-between; gap: 12px; margin-top: 26px; }
+  .intro-finish { display: flex; justify-content: center; padding: 60px 0 40px; }
+  .subtitle {
+    min-height: 62px; max-width: 760px; margin: 26px auto 0;
+    padding: 12px 20px; border-radius: 10px;
+    background: rgba(12, 8, 5, .72); color: #f3eadb;
+    font: 500 19px/1.45 var(--ui); text-align: center;
+  }
+  .subtitle:empty { display: none; }
+  .intro-nav { display: flex; justify-content: flex-end; margin-top: 18px; min-height: 44px; }
   .intro-nav .btn { min-width: 150px; }
-  .intro-nav .btn:disabled { opacity: .45; cursor: not-allowed; }
   .replay { text-align: center; margin-top: 18px; }
   @media (max-width: 760px) {
-    .intro-body { grid-template-columns: 1fr; }
-    .intro-art { order: -1; }
+    .intro-scene { grid-template-columns: 1fr; gap: 18px; }
+    .big-piece { width: 150px; height: 150px; margin: 0 auto; }
   }
 </style>
 </head>
@@ -317,33 +322,27 @@
 <section id="intro" class="intro" hidden>
   <div class="intro-card card">
     <div class="intro-top">
-      <div id="introDots" class="dots"></div>
-      <button id="introSkip" class="link-btn">Skip intro</button>
+      <button id="introVoice" class="link-btn">Voice: on</button>
+      <button id="introSkip" class="link-btn">Skip</button>
     </div>
 
-    <div id="introStepView" class="intro-body">
-      <div class="intro-text">
-        <div id="stepNo" class="step-no"></div>
-        <h2 id="stepName"></h2>
-        <p id="stepRole" class="role"></p>
-        <p id="stepText" class="lede"></p>
-        <p id="stepGoal" class="goal"></p>
-        <div id="stepMsg" class="note"></div>
-      </div>
-      <div class="intro-art">
-        <div id="introPiece" class="intro-piece"></div>
-        <div id="introBoard" class="mini-board"></div>
-      </div>
+    <div id="introStart" class="intro-welcome">
+      <button id="introBegin" class="begin">Start</button>
+    </div>
+
+    <div id="introScene" class="intro-scene" hidden>
+      <div class="intro-left"><div id="introPiece" class="big-piece"></div></div>
+      <div class="intro-right"><div id="introBoard" class="mini-board"></div></div>
     </div>
 
     <div id="introFinish" class="intro-finish" hidden>
-      <h2>You're ready to play</h2>
-      <p class="lede">Sign in to create a game and keep it saved to your account. You can replay this intro any time from the lobby.</p>
+      <button id="introContinue" class="btn primary">Continue</button>
     </div>
 
+    <div id="subtitle" class="subtitle" aria-live="polite"></div>
+
     <div class="intro-nav">
-      <button id="introBack" class="btn quiet">Back</button>
-      <button id="introNext" class="btn primary">Next</button>
+      <button id="introNext" class="btn primary" hidden>Next</button>
     </div>
   </div>
 </section>
@@ -907,101 +906,111 @@ document.querySelectorAll('.stab').forEach(btn => {
   });
 });
 
-// ---------- first-time piece intro ----------
-// One piece per screen: the player moves it once, then goes on to the next.
-const INTRO_STEPS = [
-  { t: 'p', name: 'Pawn', role: 'The foot soldier',
-    text: 'Moves one square straight forward, or two on its first move. It captures one square diagonally forward.',
-    goal: 'Capture the black pawn diagonally in front of your pawn.',
+// ---------- first-time piece intro (spoken, with subtitles) ----------
+// The voice plays a file from intro/<key>.mp3 if one exists, otherwise the browser's built-in voice.
+// Subtitles always show the same words.
+const INTRO = [
+  { key: 'pawn', t: 'p', ok: 'Nice. That was the pawn.',
+    line: "Welcome to Weird Chess. Let's start with the pawn. It moves one square forward, or two on its first move. It captures diagonally. Take the black pawn.",
     setup: [{ t: 'p', s: 'w', r: 6, c: 3 }, { t: 'p', s: 'b', r: 5, c: 4 }], target: { r: 5, c: 4 } },
-  { t: 'K', name: 'King', role: 'Protect at all costs',
-    text: 'Moves one square in any direction. If your king is trapped and attacked, you lose. A king can never step onto an attacked square.',
-    goal: 'Capture the black pawn next to your king.',
+  { key: 'king', t: 'K', ok: 'Good. Keep your king safe.',
+    line: 'This is the king. It moves one square in any direction. Keep it safe. Take the black pawn next to it.',
     setup: [{ t: 'K', s: 'w', r: 4, c: 3 }, { t: 'p', s: 'b', r: 3, c: 4 }], target: { r: 3, c: 4 } },
-  { t: 'C', name: 'Chancellor', role: 'Replaces the queen',
-    text: 'Slides any distance in a straight line, like a rook. It also jumps like a knight.',
-    goal: 'Slide along the row and capture the black pawn on the far side.',
+  { key: 'chancellor', t: 'C', ok: 'Well done. The Chancellor slides and jumps.',
+    line: 'This is the Chancellor. It replaces the queen. It slides in straight lines and jumps like a knight. Take the black pawn on the far side.',
     setup: [{ t: 'C', s: 'w', r: 4, c: 3 }, { t: 'p', s: 'b', r: 4, c: 6 }], target: { r: 4, c: 6 } },
-  { t: 'P', name: 'Princess', role: 'Replaces the rook',
-    text: 'Slides any distance diagonally, like a bishop. It also jumps like a knight.',
-    goal: 'Slide diagonally and capture the black pawn in the corner.',
+  { key: 'princess', t: 'P', ok: 'Yes. The Princess moves diagonally.',
+    line: 'This is the Princess. It replaces the rook. It slides diagonally and jumps like a knight. Take the black pawn in the corner.',
     setup: [{ t: 'P', s: 'w', r: 4, c: 3 }, { t: 'p', s: 'b', r: 1, c: 0 }], target: { r: 1, c: 0 } },
-  { t: 'G', name: 'Grasshopper', role: 'Replaces the bishop',
-    text: 'Moves in any straight or diagonal line, but only by hopping. It jumps over the first piece in its line and lands on the square after it, capturing an enemy there.',
-    goal: 'Hop over your own pawn and capture the black pawn beyond it.',
+  { key: 'grasshopper', t: 'G', ok: 'Nice hop. The Grasshopper lands past its hurdle.',
+    line: 'This is the Grasshopper. It replaces the bishop. It hops over the first piece in a line and lands on the square after it. Hop over your pawn and take the black pawn.',
     setup: [{ t: 'G', s: 'w', r: 4, c: 3 }, { t: 'p', s: 'w', r: 2, c: 3 }, { t: 'p', s: 'b', r: 1, c: 3 }], target: { r: 1, c: 3 } },
-  { t: 'Z', name: 'Zebra', role: 'Replaces the knight',
-    text: 'Leaps 3 squares in one direction and 2 in the other. It jumps over pieces.',
-    goal: 'Make one Zebra jump to capture the black pawn.',
+  { key: 'zebra', t: 'Z', ok: 'Great. That is the Zebra leap.',
+    line: 'This is the Zebra. It replaces the knight. It leaps three squares one way and two the other, over any pieces. Take the black pawn.',
     setup: [{ t: 'Z', s: 'w', r: 4, c: 3 }, { t: 'p', s: 'b', r: 1, c: 5 }], target: { r: 1, c: 5 } }
 ];
+const READY_LINE = "You're ready. Sign in to start playing.";
 let introIdx = 0, introBoardState = null, introSel = null, introStepDone = false;
+let voiceOn = localStorage.getItem('weird:voice') !== 'off';
+let currentAudio = null;
+
+function setVoiceLabel() { $('introVoice').textContent = 'Voice: ' + (voiceOn ? 'on' : 'off'); }
+
+function stopVoice() {
+  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+}
+
+function speakFallback(text) {
+  if (!voiceOn || !('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 0.95;
+  const voice = speechSynthesis.getVoices().find(v => /^en/i.test(v.lang));
+  if (voice) u.voice = voice;
+  speechSynthesis.speak(u);
+}
+
+// Shows the subtitle, and plays the recorded voice if there is one.
+function say(key, text) {
+  $('subtitle').textContent = text;
+  stopVoice();
+  if (!voiceOn) return;
+  const file = new Audio(`intro/${key}.mp3`);
+  file.onerror = () => { currentAudio = null; speakFallback(text); };
+  currentAudio = file;
+  file.play().catch(() => {});
+}
 
 function startIntro() {
   introIdx = 0;
   $('intro').hidden = false;
   $('lobby').hidden = true;
   $('learn').hidden = true;
-  showIntroStep();
+  $('subtitle').textContent = '';
+  $('introStart').hidden = false;
+  $('introScene').hidden = true;
+  $('introFinish').hidden = true;
+  $('introNext').hidden = true;
 }
 
 function finishIntro() {
+  stopVoice();
   localStorage.setItem('weird:intro-done', '1');
   $('intro').hidden = true;
   $('lobby').hidden = false;
   $('learn').hidden = false;
 }
 
-function setIntroMsg(text, cls) {
-  $('stepMsg').textContent = text;
-  $('stepMsg').className = 'note ' + (cls || '');
-}
-
-function showIntroStep() {
-  const total = INTRO_STEPS.length;
-  const dots = $('introDots');
-  dots.innerHTML = '';
-  for (let i = 0; i < total; i++) {
-    const d = document.createElement('span');
-    d.className = 'dot-step' + (i < introIdx ? ' done' : '') + (i === introIdx ? ' on' : '');
-    dots.appendChild(d);
-  }
-  $('introBack').disabled = introIdx === 0;
-
-  if (introIdx >= total) {
-    $('introStepView').hidden = true;
-    $('introFinish').hidden = false;
-    $('introNext').textContent = 'Sign in or create account';
-    $('introNext').disabled = false;
-    return;
-  }
-
-  $('introStepView').hidden = false;
+function showStep() {
+  const st = INTRO[introIdx];
+  $('introStart').hidden = true;
   $('introFinish').hidden = true;
-  const st = INTRO_STEPS[introIdx];
-  $('stepNo').textContent = `Piece ${introIdx + 1} of ${total}`;
-  $('stepName').textContent = st.name;
-  $('stepRole').textContent = st.role;
-  $('stepText').textContent = st.text;
-  $('stepGoal').textContent = st.goal;
+  $('introScene').hidden = false;
+  $('introNext').hidden = true;
   $('introPiece').innerHTML = '';
   $('introPiece').appendChild(pieceEl({ t: st.t, s: 'w' }));
-
   introBoardState = Array.from({ length: 8 }, () => Array(8).fill(null));
   st.setup.forEach(p => introBoardState[p.r][p.c] = { t: p.t, s: p.s });
   introSel = null;
   introStepDone = false;
-  $('introNext').textContent = introIdx === total - 1 ? 'Continue' : 'Next';
-  $('introNext').disabled = true;
-  setIntroMsg('Try it: click your piece, then click the highlighted square.', 'hint');
   renderIntroBoard();
+  say(st.key, st.line);
 }
 
+function showFinish() {
+  stopVoice();
+  $('introScene').hidden = true;
+  $('introNext').hidden = true;
+  $('introFinish').hidden = false;
+  say('ready', READY_LINE);
+}
+
+// Only the goal square is highlighted, so the piece gets one clear move.
 function renderIntroBoard() {
   const el = $('introBoard');
   el.innerHTML = '';
-  const st = INTRO_STEPS[introIdx];
-  // Only the goal square is highlighted, so the piece is spoon-fed one clear move.
+  const st = INTRO[introIdx];
   const highlight = introSel && Rules.pseudo(introBoardState, introSel.r, introSel.c)
     .some(m => m.tr === st.target.r && m.tc === st.target.c);
   for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
@@ -1021,42 +1030,43 @@ function renderIntroBoard() {
 
 function introClick(r, c) {
   if (introStepDone) return;
-  const st = INTRO_STEPS[introIdx];
+  const st = INTRO[introIdx];
   if (introSel) {
-    const legal = Rules.pseudo(introBoardState, introSel.r, introSel.c);
-    const isTarget = legal.some(m => m.tr === st.target.r && m.tc === st.target.c) && r === st.target.r && c === st.target.c;
-    if (isTarget) {
+    const isGoal = r === st.target.r && c === st.target.c &&
+      Rules.pseudo(introBoardState, introSel.r, introSel.c).some(m => m.tr === r && m.tc === c);
+    if (isGoal) {
       introBoardState[r][c] = introBoardState[introSel.r][introSel.c];
       introBoardState[introSel.r][introSel.c] = null;
       introSel = null;
       introStepDone = true;
-      setIntroMsg(`Nice. That was the ${st.name}.`, 'good');
-      $('introNext').disabled = false;
-      return renderIntroBoard();
+      renderIntroBoard();
+      say(st.key + '-ok', st.ok);
+      $('introNext').hidden = false;
+      return;
     }
-    if (introBoardState[r][c] && introBoardState[r][c].s === 'w') {
-      introSel = { r, c };
-    } else {
-      setIntroMsg('Look for the highlighted square.', 'bad');
-      introSel = null;
-    }
+    if (introBoardState[r][c] && introBoardState[r][c].s === 'w') introSel = { r, c };
+    else introSel = null;
     return renderIntroBoard();
   }
   const q = introBoardState[r][c];
-  if (q && q.s === 'w') {
-    introSel = { r, c };
-    setIntroMsg('Now click the highlighted square.', 'hint');
-    renderIntroBoard();
-  }
+  if (q && q.s === 'w') { introSel = { r, c }; renderIntroBoard(); }
 }
 
+$('introBegin').onclick = () => showStep();
 $('introNext').onclick = () => {
-  if (introIdx >= INTRO_STEPS.length) return finishIntro();
+  if (introIdx >= INTRO.length - 1) return showFinish();
   introIdx++;
-  showIntroStep();
+  showStep();
 };
-$('introBack').onclick = () => { if (introIdx > 0) { introIdx--; showIntroStep(); } };
+$('introContinue').onclick = finishIntro;
 $('introSkip').onclick = finishIntro;
+$('introVoice').onclick = () => {
+  voiceOn = !voiceOn;
+  localStorage.setItem('weird:voice', voiceOn ? 'on' : 'off');
+  setVoiceLabel();
+  if (!voiceOn) stopVoice();
+};
+setVoiceLabel();
 $('replayIntro').onclick = () => { localStorage.removeItem('weird:intro-done'); startIntro(); };
 
 if (!localStorage.getItem('weird:intro-done') && !localStorage.getItem('chess:session')) startIntro();
